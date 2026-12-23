@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bernardo Carro Roldán, software engineering student</title>
+  <meta name="description" content="Interactive 3D portfolio: a talking drone, a driverless race car, a robot that learns when people are paying attention to it, and a tiny GhostNet you can take apart.">
+  <meta name="theme-color" content="#1b4fd1">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body data-open="">
+  <canvas id="stage" aria-hidden="true"></canvas>
+
+  <header id="top">
+    <a class="back" href="#" aria-label="Back to all projects">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-7-7 7 7 7"/></svg><span>All projects</span>
+    </a>
+    <nav aria-label="Projects">
+      <a href="#drone" style="--c:#1b4fd1"><i></i><span>Drone</span></a>
+      <a href="#arus" style="--c:#c7311a"><i></i><span>Formula Student</span></a>
+      <a href="#robot" style="--c:#0b6a50"><i></i><span>Robot vision</span></a>
+      <a href="#ghostnet" style="--c:#f4a4b6"><i></i><span>GhostNet</span></a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="intro">
+      <h1>Bernardo Carro Roldán</h1>
+      <p>Software engineering student. I build drones, race car software and small neural networks.</p>
+      <div class="links">
+        <button type="button" id="about-open">About me</button>
+        <a href="https://github.com/alpacioncio34" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://www.linkedin.com/in/bernardo-carro-rold%C3%A1n-b2025a38b/" target="_blank" rel="noopener">LinkedIn</a>
+        <a href="mailto:bernyj100@gmail.com">Email</a>
+      </div>
+    </div>
+
+    <div id="bands">
+      <a class="band" href="#drone"><strong>Drone Manager</strong><span>Talk to it, fly it, cut its network</span></a>
+      <a class="band" href="#arus"><strong>Formula Student</strong><span>Move the cones, watch the car replan</span></a>
+      <a class="band" href="#robot"><strong>Robot vision</strong><span>Next semester: who is watching?</span></a>
+      <a class="band" href="#ghostnet"><strong>Tiny GhostNet</strong><span>Take a neural network apart</span></a>
+    </div>
+
+    <div id="pins"></div>
+
+    <section class="panel" id="panel-drone" aria-labelledby="h-drone" hidden>
+      <h2 id="h-drone" tabindex="-1">Drone Manager</h2>
+      <p>An app to fly ArduPilot drones from a phone. The backend only knows high-level orders. A Raspberry Pi on the drone turns them into MAVLink.</p>
+      <div class="row">
+        <button type="button" class="main" id="takeoff">Send a takeoff</button>
+        <button type="button" id="cut">Cut the network</button>
+        <button type="button" id="voice" aria-pressed="false">Hear the drone</button>
+      </div>
+      <p class="fact">Link: <b id="link-status">Connected</b></p>
+      <div class="fly">
+        <div id="pad" role="group" aria-label="Fly the drone">
+          <button type="button" data-dir="up" aria-label="Up"><svg viewBox="0 0 24 24"><path d="M12 20V9m-5 4 5-5 5 5M6 4h12"/></svg></button>
+          <button type="button" data-dir="forward" aria-label="Forward"><svg viewBox="0 0 24 24"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button>
+          <button type="button" data-dir="down" aria-label="Down"><svg viewBox="0 0 24 24"><path d="M12 4v11m-5-4 5 5 5-5M6 20h12"/></svg></button>
+          <button type="button" data-dir="left" aria-label="Left"><svg viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></svg></button>
+          <button type="button" data-dir="back" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></button>
+          <button type="button" data-dir="right" aria-label="Right"><svg viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></button>
+        </div>
+        <p>Hold to fly, or use the arrow keys with <kbd>E</kbd> and <kbd>Q</kbd>. A held button repeats its order. If the repeats stop, so does the drone.</p>
+      </div>
+      <details>
+        <summary>Design decisions</summary>
+        <ul>
+          <li>The drone opens the connection, so it works behind any network.</li>
+          <li>Flight safety lives on the drone and never depends on the link.</li>
+          <li>Every order gets an answer and expires. Late orders are dropped.</li>
+          <li>The same code runs in simulation and on the real drone.</li>
+          <li>Phone: Expo and React Native. Backend: FastAPI and SQLite. Onboard: Python and pymavlink.</li>
+        </ul>
+      </details>
+      <p class="small">Status: in design, developed against ArduPilot SITL and Gazebo. It grows out of my own pymavlink flight and telemetry scripts. Here the 30-second return rule plays six times faster.</p>
+    </section>
+
+    <section class="panel" id="panel-arus" aria-labelledby="h-arus" hidden>
+      <h2 id="h-arus" tabindex="-1">Formula Student</h2>
+      <p>Software engineer at ARUS Racing Team, driverless, from February to September 2026. I worked on autonomous driving and control in ROS2 and C++, an automated simulation testing system, and tools to analyse rosbags.</p>
+      <p><b>Drag any cone.</b> The car detects the cones ahead, finds the middle of the lane and steers along it.</p>
+      <div class="seg" id="car-views" role="group" aria-label="Camera">
+        <button type="button" data-view="orbit" aria-pressed="true">Track</button>
+        <button type="button" data-view="chase" aria-pressed="false">Chase</button>
+        <button type="button" data-view="top" aria-pressed="false">Above</button>
+      </div>
+      <div class="row"><button type="button" class="main" id="new-track">Test a new track</button></div>
+      <label class="range">Top speed<input type="range" id="speed" min="0.8" max="3.2" step="0.1" value="2.1"></label>
+      <div class="bag">
+        <label for="scrub">Recording <output id="stamp">Live</output></label>
+        <canvas id="trace" aria-hidden="true"></canvas>
+        <input type="range" id="scrub" min="0" max="1000" value="1000" aria-label="Rewind the recording">
+        <p class="legend"><i style="background:#fff"></i>speed <i style="background:#ffc91f"></i>steering <button type="button" id="live" hidden>Back to live</button></p>
+      </div>
+      <p class="small">A demo I wrote for this page. It is not the team’s code, and the car is not their real design.</p>
+    </section>
+
+    <section class="panel" id="panel-robot" aria-labelledby="h-robot" hidden>
+      <h2 id="h-robot" tabindex="-1">Robot vision</h2>
+      <p><b>Coming next semester.</b> We will build a robot that estimates whether the people around it are aware of it, and whether that attention matters or is only curiosity.</p>
+      <div class="seg wrap" id="scenarios" role="group" aria-label="Scenario">
+        <button type="button" data-scenario="help" aria-pressed="true">Asking for help</button>
+        <button type="button" data-scenario="curious" aria-pressed="false">Just curious</button>
+        <button type="button" data-scenario="crowd" aria-pressed="false">Crowd</button>
+        <button type="button" data-scenario="hidden" aria-pressed="false">Occlusion</button>
+        <button type="button" data-scenario="edge" aria-pressed="false">Edge cases</button>
+      </div>
+      <p id="scenario-text"></p>
+      <div id="pip" role="img" aria-label="What the robot’s camera sees, with its guess about each person"></div>
+      <ul id="seen" aria-label="People in view">
+        <li data-state="wants"><b>0</b> want something</li>
+        <li data-state="curious"><b>0</b> just curious</li>
+        <li data-state="unaware"><b>0</b> not aware</li>
+        <li data-state="lost"><b>0</b> hidden, remembered</li>
+      </ul>
+      <p id="why"></p>
+      <p><b>Click a person</b> to make them look at the robot or away. <b>Drag them</b>, or the column, to block its view.</p>
+      <div class="seg" id="robot-modes" role="group" aria-label="Robot view">
+        <button type="button" data-mode="camera" aria-pressed="true">Camera</button>
+        <button type="button" data-mode="depth" aria-pressed="false">Depth</button>
+        <button type="button" data-mode="attention" aria-pressed="false">Attention</button>
+      </div>
+      <p class="small">A concept, not a result. The people are simulated and the guess is a rule I wrote from gaze, body, distance and gestures. The real robot will have to learn it from video.</p>
+    </section>
+
+    <section class="panel" id="panel-ghostnet" aria-labelledby="h-ghost" hidden>
+      <h2 id="h-ghost" tabindex="-1">Tiny GhostNet</h2>
+      <p>A fruit classifier I designed and trained in PyTorch with a very small weight budget. These are the ideas that made it fit.</p>
+      <div class="seg wrap" id="techs" role="group" aria-label="Technique">
+        <button type="button" data-tech="conv" aria-pressed="true">Convolution</button>
+        <button type="button" data-tech="pointwise" aria-pressed="false">Pointwise</button>
+        <button type="button" data-tech="ghost" aria-pressed="false">Ghost module</button>
+        <button type="button" data-tech="distill" aria-pressed="false">Distillation</button>
+        <button type="button" data-tech="regular" aria-pressed="false">Regularization</button>
+      </div>
+      <div data-tech-text="conv">
+        <h3>Look at small neighbourhoods</h3>
+        <p>A small filter slides over the picture and answers one question at every spot, such as “is there an edge here?”. The same few weights are reused everywhere. Point at the pixels to move it.</p>
+        <div class="seg wrap" id="kernels" role="group" aria-label="Filter">
+          <button type="button" data-kernel="edges" aria-pressed="true">Outline</button>
+          <button type="button" data-kernel="vertical" aria-pressed="false">Vertical</button>
+          <button type="button" data-kernel="horizontal" aria-pressed="false">Horizontal</button>
+          <button type="button" data-kernel="blur" aria-pressed="false">Blur</button>
+        </div>
+      </div>
+      <div data-tech-text="pointwise" hidden>
+        <h3>Mix channels, one pixel at a time</h3>
+        <p>A 1×1 convolution ignores the neighbours. It goes straight through every channel at one pixel and blends them into a new value. That makes it the cheap way to combine what the filters found.</p>
+        <div class="row"><button type="button" class="main" id="remix">Try other weights</button></div>
+      </div>
+      <div data-tech-text="ghost" hidden>
+        <h3>Half the maps are ghosts</h3>
+        <p>Many feature maps look alike, so why pay full price for all of them? A pointwise convolution makes half. A light depthwise filter, one per map, turns each into its ghost. The saving buys more channels and more depth.</p>
+        <div class="row"><button type="button" class="main" id="haunt">Make the ghosts again</button></div>
+      </div>
+      <div data-tech-text="distill" hidden>
+        <h3>Learn from a bigger network</h3>
+        <p>A large pretrained teacher says more than “apple”: it also says what else the fruit resembles. Raising the temperature softens its answer so the student can learn those similarities.</p>
+        <label class="range">Temperature: <output id="temp-out"></output><input type="range" id="temp" min="1" max="10" step="0.1" value="4"></label>
+        <p class="small">I built this with a ConvNeXt teacher whose labels came from folds it had not trained on. It brought no gain here, so the final model trains without it. The bars are illustrative.</p>
+      </div>
+      <div data-tech-text="regular" hidden>
+        <h3>Make memorising impossible</h3>
+        <div class="seg wrap" id="regs" role="group" aria-label="Method">
+          <button type="button" data-reg="augment" aria-pressed="true" data-text="Every epoch shows a different version of the same fruit: rotated, zoomed, mirrored, recoloured. I wrote this step to run on whole batches on the GPU.">Augment</button>
+          <button type="button" data-reg="erase" aria-pressed="false" data-text="A random patch is blanked out, so the network cannot depend on one telltale detail.">Erase</button>
+          <button type="button" data-reg="dropout" aria-pressed="false" data-text="Before the final layer some features are switched off at random. The rest must be useful without them.">Dropout</button>
+          <button type="button" data-reg="ema" aria-pressed="false" data-text="Training weights jitter from step to step. I save their moving average, which is steadier than any single step.">Averaging</button>
+        </div>
+        <p id="reg-text">Every epoch shows a different version of the same fruit: rotated, zoomed, mirrored, recoloured. I wrote this step to run on whole batches on the GPU.</p>
+      </div>
+      <div class="pick" id="fruits" role="group" aria-label="Fruit">
+        <button type="button" data-fruit="watermelon" aria-pressed="true">Watermelon</button>
+        <button type="button" data-fruit="apple" aria-pressed="false">Apple</button>
+        <button type="button" data-fruit="kiwi" aria-pressed="false">Kiwi</button>
+        <button type="button" data-fruit="banana" aria-pressed="false">Banana</button>
+        <button type="button" data-fruit="orange" aria-pressed="false">Orange</button>
+      </div>
+      <p class="small">The maps are computed live in your browser, with textbook filters rather than the trained weights. <a href="https://github.com/alpacioncio34/Fruit-Classifyer" target="_blank" rel="noopener">Code on GitHub</a></p>
+    </section>
+  </main>
+
+  <dialog id="about" aria-labelledby="h-about">
+    <form method="dialog"><button aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    <h2 id="h-about">About me</h2>
+    <p>I am a third-year software engineering student from Seville with a soft spot for things that move by themselves: drones, race cars and robots.</p>
+    <h3>Studies</h3>
+    <p><b>Universität Mannheim</b>, Erasmus in Business Informatics and Data Science, September 2026 to June 2027. Master’s-level courses in machine learning, data analysis, enterprise systems and SAP.</p>
+    <p><b>University of Seville</b>, BSc in Software Engineering, since 2024.</p>
+    <h3>Also built</h3>
+    <p>A cybersecurity lab: offensive tooling against vulnerable machines I designed, auditing and defence with Kali Linux, and disk forensics with Autopsy.</p>
+    <h3>Tools</h3>
+    <p>Python, Java, C, C++, SQL. Git, Docker, REST APIs, Spring Boot, Linux, Bash. ArduPilot, MAVLink, Gazebo, ROS2, PyTorch, Arduino, ESP32, Raspberry Pi.</p>
+    <h3>Languages</h3>
+    <p>Spanish (native), English (advanced), German (basic).</p>
+    <p><a class="cta" href="mailto:bernyj100@gmail.com">bernyj100@gmail.com</a></p>
+  </dialog>
+</body>
+</html>

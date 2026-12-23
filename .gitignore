@@ -1,2 +1,6 @@
 En*
 skills*
+node_modules/
+dist/
+.playwright-mcp/
+.impeccable/
