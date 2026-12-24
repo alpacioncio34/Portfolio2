@@ -1,20 +1,21 @@
 import * as THREE from 'three';
-import { $, $$, bake, box, carbon, choose, clamp, coat, cyl, damp, el, FLOOR, floorPoint, type Frame, ground, lamp, lerp, mat, mesh, reduced, rod, skin, slab, smooth, studio, v3, type V3, type World } from '../kit';
-import { type Acting, CAST, Person, type Pose } from '../people';
-import { surface } from '../surfaces';
+import { $, $$, bake, box, canvasTexture, carbon, choose, clamp, coat, cyl, damp, el, FLOOR, floorPoint, type Frame, ground, lamp, lerp, mat, mesh, reduced, rod, skin, slab, smooth, studio, v3, type V3, type Steps, type World } from '../kit';
+import { type Acting, CAST, Person, type Pose, wardrobe } from '../people';
+import { WORKSHOP, workshop } from '../places/workshop';
+import { live, rig } from '../rig';
 
 const SET = '#0b6a50', CREAM = '#f7f1e1', INK = '#132a24', CORAL = '#ff7a59', SUN = '#ffcf4a';
 
-function buildRobot() {
+function* buildRobot() {
   const root = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group();
   const cream = coat(CREAM, { roughness: 0.42 }), ink = mat(INK, { roughness: 0.4 }), coral = coat(CORAL), dark = mat('#0a1512', { roughness: 0.85 });
   const metal = mat('#cfd5d3', { metalness: 0.95, roughness: 0.24 }), rubber = skin(mat('#353b39', { roughness: 0.92 }), 'rubber'), weave = carbon(7, 7), glass = coat('#0b1f1a', { roughness: 0.2, clearcoatRoughness: 0.015 });
   const screw = (x: number, y: number, z: number, n: THREE.Vector3, to: THREE.Group) => { const o = mesh(cyl(0.018, 0.018, 0.014, 6), metal, x, y, z); o.quaternion.setFromUnitVectors(v3(0, 1, 0), n); to.add(o); };
-
+  yield;
   // body shell with a panel gap, bumper, front panel and side vents
   body.add(mesh(box(0.95, 0.52, 1.15, 0.17), cream, 0, 0.52, 0), mesh(slab(0.985, 1.185, 0.185, 0.085).rotateX(Math.PI / 2), coral, 0, 0.4, 0), mesh(slab(0.956, 1.156, 0.172, 0.012).rotateX(Math.PI / 2), dark, 0, 0.462, 0), mesh(box(0.8, 0.08, 1.0, 0.03), ink, 0, 0.27, 0));
   body.add(mesh(box(0.6, 0.24, 0.04, 0.02), metal, 0, 0.61, 0.566), mesh(box(0.56, 0.2, 0.04, 0.018), glass, 0, 0.61, 0.575));
-  const lights = [0, 1, 2].map(i => { const l = mesh(new THREE.SphereGeometry(0.026, 20, 14), lamp(i === 1 ? CORAL : SUN, 2.4), -0.15 + i * 0.1, 0.61, 0.592, false); body.add(l); return l; });
+  const lights = [0, 1, 2].map(i => { const l = mesh(new THREE.SphereGeometry(0.026, 20, 14), live(lamp(i === 1 ? CORAL : SUN, 2.4)), -0.15 + i * 0.1, 0.61, 0.592, false); body.add(l); return l; });
   for (let i = 0; i < 5; i++) body.add(mesh(box(0.014, 0.09, 0.012, 0.004), metal, 0.12 + i * 0.028, 0.61, 0.597));
   for (const s of [-1, 1]) {
     for (let i = 0; i < 6; i++) body.add(mesh(box(0.02, 0.014, 0.3, 0.005), dark, s * 0.472, 0.55 + i * 0.026, 0));
@@ -25,8 +26,9 @@ function buildRobot() {
     body.add(cup, bulb);
     // rails on the deck
     const rail = new THREE.CatmullRomCurve3([v3(s * 0.33, 0.77, -0.5), v3(s * 0.33, 0.89, -0.47), v3(s * 0.33, 0.9, -0.38), v3(s * 0.33, 0.9, -0.1), v3(s * 0.33, 0.89, -0.01), v3(s * 0.33, 0.77, 0.02)]);
-    body.add(mesh(new THREE.TubeGeometry(rail, 40, 0.017, 10), metal));
+    body.add(mesh(new THREE.TubeGeometry(rail, 32, 0.017, 9), metal));
   }
+  yield;
   // deck with a small computer: heat sink, fan, cables to the neck
   body.add(mesh(box(0.72, 0.05, 0.86, 0.02), weave, 0, 0.785, -0.05));
   for (const x of [-0.31, 0.31]) for (const z of [-0.42, 0.33]) screw(x, 0.814, z, v3(0, 1, 0), body);
@@ -34,56 +36,66 @@ function buildRobot() {
   for (let i = 0; i < 9; i++) body.add(mesh(box(0.2, 0.09, 0.011, 0.003), metal, -0.06, 0.89, -0.4 + i * 0.03));
   body.add(mesh(box(0.1, 0.05, 0.12, 0.008), metal, 0.14, 0.875, -0.33), mesh(new THREE.SphereGeometry(0.014, 12, 10), lamp('#6dffa8', 3), 0.17, 0.862, -0.17, false));
   for (const [x, m] of [[-0.05, coral], [0.0, ink], [0.05, mat(SUN)]] as const) body.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(x, 0.85, -0.11), v3(x * 1.4, 0.95, -0.05), v3(x * 1.2, 0.99, 0.05), v3(x * 0.7, 1.04, 0.13)]), 24, 0.014, 8), m));
+  yield;
   // neck: turntable and bellows
   body.add(mesh(cyl(0.17, 0.21, 0.07, 56), metal, 0, 0.84, 0.18), mesh(cyl(0.15, 0.17, 0.02, 48), coral, 0, 0.88, 0.18));
-  for (let i = 0; i < 6; i++) { const r = mesh(new THREE.TorusGeometry(0.075, 0.022, 12, 40), ink, 0, 0.905 + i * 0.034, 0.18); r.rotation.x = Math.PI / 2; body.add(r); }
+  for (let i = 0; i < 6; i++) { const r = mesh(new THREE.TorusGeometry(0.075, 0.022, 9, 30), ink, 0, 0.905 + i * 0.034, 0.18); r.rotation.x = Math.PI / 2; body.add(r); }
 
   const wheels: THREE.Group[] = [];
   for (const s of [-1, 1]) for (const z of [0.36, -0.36]) {
     const w = new THREE.Group();
     w.position.set(s * 0.56, 0.3, z);
     const profile = ([[0.16, -0.085], [0.2, -0.1], [0.25, -0.095], [0.272, -0.07], [0.278, 0], [0.272, 0.07], [0.25, 0.095], [0.2, 0.1], [0.16, 0.085]] as const).map(([r, y]) => new THREE.Vector2(r, y));
-    const tyre = mesh(new THREE.LatheGeometry(profile, 64), rubber); tyre.rotation.z = Math.PI / 2;
-    const rim = mesh(new THREE.LatheGeometry(([[0.0, 0.05], [0.07, 0.055], [0.11, 0.035], [0.145, 0.06], [0.165, 0.092], [0.172, 0.085], [0.165, -0.085], [0, -0.085]] as const).map(([r, y]) => new THREE.Vector2(r, y)), 56), cream); rim.rotation.z = -s * Math.PI / 2;
+    const tyre = mesh(new THREE.LatheGeometry(profile, 52), rubber); tyre.rotation.z = Math.PI / 2;
+    const rim = mesh(new THREE.LatheGeometry(([[0.0, 0.05], [0.07, 0.055], [0.11, 0.035], [0.145, 0.06], [0.165, 0.092], [0.172, 0.085], [0.165, -0.085], [0, -0.085]] as const).map(([r, y]) => new THREE.Vector2(r, y)), 44), cream); rim.rotation.z = -s * Math.PI / 2;
     const cap = mesh(cyl(0.045, 0.055, 0.03, 32), coral, s * 0.068, 0, 0); cap.rotation.z = -s * Math.PI / 2;
     w.add(tyre, rim, cap);
     for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; screw(s * 0.052, Math.cos(a) * 0.088, Math.sin(a) * 0.088, v3(s, 0, 0), w); }
     // chevron tread
     for (let i = 0; i < 18; i++) for (const e of [-1, 1]) { const a = (i + (e > 0 ? 0.5 : 0)) / 18 * Math.PI * 2, l = mesh(box(0.1, 0.034, 0.042, 0.01), rubber, e * 0.047, Math.cos(a) * 0.281, Math.sin(a) * 0.281); l.rotation.order = 'XYZ'; l.rotation.set(a, e * 0.45, 0); w.add(l); }
-    bake(w);
-    wheels.push(w); body.add(w);
+    yield; wheels.push(w); body.add(w);
     body.add(rod(v3(s * 0.36, 0.3, z), v3(s * 0.5, 0.3, z), 0.045, metal), mesh(box(0.1, 0.13, 0.16, 0.03), ink, s * 0.41, 0.3, z));
   }
-
+  yield;
   // head with a stereo pair
   head.position.set(0, 1.3, 0.18);
   head.add(mesh(box(0.92, 0.46, 0.42, 0.16), cream), mesh(slab(0.926, 0.466, 0.163, 0.012), dark, 0, 0, -0.06), mesh(box(0.83, 0.36, 0.05, 0.024), coral, 0, 0, 0.19), mesh(box(0.8, 0.33, 0.06, 0.03), glass, 0, 0, 0.2));
   for (let i = 0; i < 5; i++) head.add(mesh(box(0.2, 0.013, 0.02, 0.005), dark, 0, -0.07 + i * 0.034, -0.206));
-  const pupils: THREE.Group[] = [];
   for (const s of [-1, 1]) {
     const turn = (o: THREE.Mesh) => { o.rotation.x = Math.PI / 2; return o; };
     head.add(turn(mesh(cyl(0.138, 0.15, 0.09, 64), metal, s * 0.21, 0, 0.25)), turn(mesh(cyl(0.143, 0.143, 0.018, 64), ink, s * 0.21, 0, 0.255)));
-    const lip = mesh(new THREE.TorusGeometry(0.128, 0.013, 14, 64), metal, s * 0.21, 0, 0.296);
+    const lip = mesh(new THREE.TorusGeometry(0.128, 0.013, 10, 48), metal, s * 0.21, 0, 0.296);
     const dish = turn(mesh(cyl(0.12, 0.08, 0.03, 48), dark, s * 0.21, 0, 0.283));
     head.add(lip, dish);
     // the iris glows behind a coated lens
     const eye = new THREE.Group();
     eye.position.set(s * 0.21, 0, 0.3);
     eye.add(mesh(new THREE.RingGeometry(0.036, 0.062, 48), lamp(SUN, 2.3), 0, 0, 0.002, false), mesh(new THREE.RingGeometry(0.076, 0.082, 48), lamp(SUN, 0.7), 0, 0, 0.001, false), mesh(new THREE.CircleGeometry(0.034, 32), mat('#020605', { roughness: 0.1 }), 0, 0, 0.003, false));
-    pupils.push(eye);
-    const lens = mesh(new THREE.SphereGeometry(0.122, 48, 28, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#0f3a4a', transparent: true, opacity: 0.22, roughness: 0.02, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, depthWrite: false }), s * 0.21, 0, 0.297, false); lens.scale.z = 0.42;
+    const lens = mesh(new THREE.SphereGeometry(0.122, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: '#0f3a4a', transparent: true, opacity: 0.22, roughness: 0.02, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, depthWrite: false }), s * 0.21, 0, 0.297, false); lens.scale.z = 0.42;
     head.add(eye, lens);
     const ear = mesh(cyl(0.075, 0.085, 0.05, 40), coral, s * 0.475, 0, 0), dot = mesh(cyl(0.045, 0.05, 0.03, 32), metal, s * 0.505, 0, 0);
     ear.rotation.z = dot.rotation.z = -s * Math.PI / 2;
     head.add(ear, dot);
     for (const y of [-0.12, 0.12]) screw(s * 0.36, y, 0.231, v3(0, 0, 1), head);
   }
-  const tip = mesh(new THREE.SphereGeometry(0.045, 24, 16), lamp(CORAL, 2.8), 0.28, 0.48, -0.08, false);
+  const tip = mesh(new THREE.SphereGeometry(0.045, 24, 16), live(lamp(CORAL, 2.8)), 0.28, 0.48, -0.08, false);
   head.add(mesh(cyl(0.03, 0.04, 0.05, 24), metal, 0.28, 0.235, -0.08), rod(v3(0.28, 0.2, -0.08), v3(0.28, 0.46, -0.08), 0.011, ink), tip);
-  for (let i = 0; i < 5; i++) { const c = mesh(new THREE.TorusGeometry(0.019, 0.006, 8, 20), metal, 0.28, 0.275 + i * 0.013, -0.08); c.rotation.x = Math.PI / 2; head.add(c); }
-  bake(body, [...wheels, ...lights]); bake(head, [...pupils, tip]);
-  root.add(body, head);
-  return { root, body, head, pupils, wheels, lights, tip };
+  for (let i = 0; i < 5; i++) { const c = mesh(new THREE.TorusGeometry(0.019, 0.006, 6, 14), metal, 0.28, 0.275 + i * 0.013, -0.08); c.rotation.x = Math.PI / 2; head.add(c); }
+  // stickers on its back: a marker for other robots, and two of the signs it looks for
+  const sheet = canvasTexture(384, 128, c => {
+    c.fillStyle = '#f6f3ea'; c.fillRect(0, 0, 128, 128); c.fillStyle = INK; c.fillRect(14, 14, 100, 100); c.fillStyle = '#f6f3ea';
+    ['1011', '0110', '1101', '0010'].forEach((row, y) => [...row].forEach((k, x) => { if (+k) c.fillRect(30 + x * 17, 30 + y * 17, 17.5, 17.5); }));
+    c.fillStyle = SUN; c.fillRect(128, 0, 128, 128); c.fillStyle = CORAL; c.fillRect(256, 0, 128, 128);
+    c.lineCap = 'round'; c.strokeStyle = c.fillStyle = INK; c.lineWidth = 12; c.beginPath(); c.ellipse(192, 84, 21, 22, 0, 0, 7); c.fill();
+    for (const [a, b, x, y] of [[176, 74, 169, 44], [187, 70, 185, 32], [199, 70, 202, 33], [209, 76, 218, 47], [177, 92, 156, 77]]) { c.beginPath(); c.moveTo(a, b); c.lineTo(x, y); c.stroke(); }
+    c.strokeStyle = c.fillStyle = '#f6f3ea'; c.lineWidth = 8; c.beginPath(); c.moveTo(276, 64); c.quadraticCurveTo(320, 14, 364, 64); c.quadraticCurveTo(320, 114, 276, 64); c.stroke(); c.beginPath(); c.arc(320, 64, 14, 0, 7); c.fill();
+  }), vinyl = new THREE.MeshPhysicalMaterial({ map: sheet.tex, roughness: 0.4 });
+  for (const [i, at, size, x, y, z, turn] of [[0, body, 0.12, 0.21, 0.552, -0.5765, 0.03], [1, body, 0.135, 0.055, 0.56, -0.5765, -0.12], [2, head, 0.115, -0.215, 0, -0.2115, 0.1]] as const) {
+    const g = i ? new THREE.CircleGeometry(size / 2, 32) : new THREE.PlaneGeometry(size, size), uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setX(k, (uv.getX(k) + i) / 3);
+    const o = mesh(g, vinyl, x, y, z); o.castShadow = false; o.rotation.set(0, Math.PI, turn); at.add(o);
+  }
+  root.add(body, head); yield;
+  return { drawn: yield* rig(root, [body, head, ...wheels]), body, head, wheels, lights, tip };
 }
 
 // ---------------------------------------------------------------- who is there and what they do
@@ -154,36 +166,38 @@ const STATE: Record<State, { color: string; name: string }> = {
 interface Belief { state: State; score: number; held: number; best: number; away: number; seen: boolean; known: boolean; since: number; d: number; closing: number; body: number; gazing: boolean; why: string; rect: [number, number, number, number] }
 const blank = (): Belief => ({ state: 'unaware', score: 0, held: 0, best: 0, away: 9, seen: false, known: false, since: 0, d: 0, closing: 0, body: 0, gazing: false, why: '', rect: [0, 0, 0, 0] });
 
-interface Actor { p: Person; pos: V3; role: Role | null; arrived: boolean; back: boolean; told: 'robot' | 'away' | null; moved: boolean; b: Belief; stand: THREE.Mesh; wedge: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; act: Acting }
+interface Actor {
+  who: number; p: Person; pos: V3; role: Role | null; arrived: boolean; back: boolean; told: 'robot' | 'away' | null; moved: boolean; b: Belief; stand: THREE.Group; wedge: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>; act: Acting;
+  /** 0..1: people who arrive late grow into the picture */ grown: number;
+}
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const RANGE = 6.5, EYE = 1.3;
 
-export function robotWorld(): World {
-  const { scene, floor } = studio(SET, { shadow: 0.42, reach: 6.5, mirror: 0.5 });
-  const robot = buildRobot();
-  scene.add(robot.root);
+export function* robotWorld(): Steps<World> {
+  const { scene, floor, tone } = studio(SET, WORKSHOP);
+  yield; const shop = yield* workshop(scene, tone); yield; const robot = yield* buildRobot(); yield;
+  scene.add(robot.drawn);
 
   const wedgeGeo = new THREE.CircleGeometry(1.15, 28, Math.PI / 2 - 0.3, 0.6).rotateX(Math.PI / 2);
   const card = skin(mat('#b98a58', { roughness: 0.9 }), 'card');
-  const cast: Actor[] = [];
-  function hire() {
-    const i = cast.length, p = new Person(CAST[i], i + 1), pos = v3();
-    p.root.traverse(c => { c.userData.actor = i; });
-    // where this person looks, painted on the floor
-    const wedge = ground(new THREE.Mesh(wedgeGeo, new THREE.ShaderMaterial({
-      uniforms: { c: { value: new THREE.Color() }, k: { value: 0 } }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
-      vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'varying vec2 p; uniform vec3 c; uniform float k; void main(){ float r = length(p); gl_FragColor = vec4(c * 1.15, k * (1. - smoothstep(.2, 1.15, r)) * smoothstep(.1, .2, r)); }',
-    })));
-    const stand = mesh(new THREE.BoxGeometry(0.42, 0.02, 0.3), card); stand.visible = false;
-    bake(stand); p.root.visible = false; scene.add(p.root, wedge, stand);
-    cast.push({ p, pos, role: null, arrived: false, back: false, told: null, moved: false, b: blank(), wedge, stand, act: { bodyYaw: 0, gazeYaw: 0, gazePitch: 0, speed: 0, pose: 'idle' } });
+  const cast: Actor[] = [], paints = new Map<string, THREE.Material>();
+  /** Whoever the first scenario needs comes first. */
+  const ORDER = [0, 6, 4, 7, 2, 5, 1, 3, 8];
+  /** where somebody looks, painted on the floor */
+  const glance = () => ground(new THREE.Mesh(wedgeGeo, new THREE.ShaderMaterial({
+    uniforms: { c: { value: new THREE.Color() }, k: { value: 0 } }, transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    vertexShader: 'varying vec2 p; void main(){ p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    fragmentShader: 'varying vec2 p; uniform vec3 c; uniform float k; void main(){ float r = length(p); gl_FragColor = vec4(c * 1.15, k * (1. - smoothstep(.2, 1.15, r)) * smoothstep(.1, .2, r)); }',
+  })));
+  function* hire(prepare: (o: THREE.Object3D) => Promise<unknown>): Steps {
+    const who = ORDER[cast.length], p = new Person(CAST[who], who + 1), all = new THREE.Group(), wedge = glance();
+    yield* p.build(paints);
+    const stand = new THREE.Group(); stand.add(mesh(new THREE.BoxGeometry(0.42, 0.02, 0.3), card)); all.add(p.drawn, wedge, bake(stand));
+    p.drawn.visible = wedge.visible = stand.visible = false; yield prepare(all);
+    cast.push({ who, p, pos: v3(), role: null, arrived: false, back: false, told: null, moved: false, b: blank(), wedge, stand, act: { bodyYaw: 0, gazeYaw: 0, gazePitch: 0, speed: 0, pose: 'idle' }, grown: active ? 0 : 1 });
+    cue(cast[cast.length - 1]);
   }
-  // the front page does not show the people, so they are made in idle moments after it has loaded
-  const later = (fn: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 4000 }) : setTimeout(fn, 200));
-  const chores: (() => void)[] = [...(['skin', 'hair', 'knit', 'denim', 'cotton', 'leather'] as const).map(n => () => { surface(n); }), ...CAST.map((_, i) => () => { if (cast.length === i) hire(); })];
-  const work = () => { chores.shift()?.(); if (chores.length) later(work); };
   // a concrete column to hide behind
   const column = new THREE.Group(), COLUMN = { r: 0.27, h: 2.3 };
   const concrete = skin(mat('#cfc9bd', { roughness: 0.9 }), 'floor');
@@ -214,9 +228,10 @@ export function robotWorld(): World {
   let mode: Mode = 'camera';
   const modes = $$<HTMLButtonElement>('#robot-modes button');
   for (const b of modes) b.addEventListener('click', () => { mode = b.dataset.mode as Mode; choose(modes, b); });
+  const PLACE = 'vec3 transformed = position, objectNormal = normal;\n#include <skinbase_vertex>\n#include <skinnormal_vertex>\n#include <skinning_vertex>\n';   // people have joints
   const depthMat = new THREE.ShaderMaterial({
     uniforms: { far: { value: RANGE } }, side: THREE.DoubleSide,
-    vertexShader: 'varying float z; void main(){ vec4 p = modelViewMatrix * vec4(position,1.); z = -p.z; gl_Position = projectionMatrix * p; }',
+    vertexShader: `varying float z;\n#include <skinning_pars_vertex>\nvoid main(){ ${PLACE} vec4 p = modelViewMatrix * vec4(transformed, 1.); z = -p.z; gl_Position = projectionMatrix * p; }`,
     fragmentShader: `varying float z; uniform float far;
       void main(){ float k = 1. - clamp((z - 1.) / (far - 1.), 0., 1.);
         vec3 c = mix(vec3(.03,.16,.14), vec3(.07,.55,.42), smoothstep(0.,.4,k)); c = mix(c, vec3(1.,.81,.29), smoothstep(.4,.75,k)); c = mix(c, vec3(1.,.97,.88), smoothstep(.75,1.,k));
@@ -225,8 +240,13 @@ export function robotWorld(): World {
   const depthFloor = new THREE.Mesh(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), depthMat);
   depthFloor.visible = false; scene.add(depthFloor);
   /** one colour per belief, with just enough shading to read the bodies */
-  const tint = (c: string) => new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(c).convertLinearToSRGB() } }, side: THREE.DoubleSide, vertexShader: 'varying vec3 n; void main(){ n = normalMatrix * normal; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: 'varying vec3 n; uniform vec3 c; void main(){ gl_FragColor = vec4(c * (.55 + .45 * abs(normalize(n).z)), 1.); }' });
+  const tint = (c: string) => new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(c).convertLinearToSRGB() } }, side: THREE.DoubleSide, vertexShader: `varying vec3 n;\n#include <skinning_pars_vertex>\nvoid main(){ ${PLACE} n = normalMatrix * objectNormal; gl_Position = projectionMatrix * modelViewMatrix * vec4(transformed, 1.); }`, fragmentShader: 'varying vec3 n; uniform vec3 c; void main(){ gl_FragColor = vec4(c * (.55 + .45 * abs(normalize(n).z)), 1.); }' });
   const flat = Object.fromEntries((Object.keys(STATE) as State[]).map(k => [k, tint(STATE[k].color)])) as Record<State, THREE.ShaderMaterial>, wall = tint('#1d6a58');
+
+  // never seen. It is here so that the shaders of what comes later, people and the other two views, are made with all the others
+  const early = new THREE.Group(), clothes = yield* wardrobe(), { geometry, skeleton } = clothes.children[0] as THREE.SkinnedMesh; early.visible = false;
+  for (const m of [depthMat, wall]) { const o = new THREE.SkinnedMesh(geometry, m); o.bind(skeleton, new THREE.Matrix4()); o.boundingSphere = clothes.around; early.add(o, new THREE.Mesh(wedgeGeo, m)); }
+  early.add(clothes, glance()); scene.add(early);
 
   // --- scenarios --------------------------------------------------------------
   let clock = 0, focusOn = -1, seenAt = 0;
@@ -257,21 +277,22 @@ export function robotWorld(): World {
     a.p.root.position.x = a.pos.x; a.p.root.position.z = a.pos.z;
     a.stand.position.set(a.pos.x, 0.01, a.pos.z); a.stand.rotation.y = a.p.bodyYaw;
   }
+  let now = SCENARIOS.help;
+  /** Give somebody their part in the scenario, if there is one for them. */
+  function cue(a: Actor) {
+    const r = now.roles.find(r => r.who === a.who) ?? null;
+    a.p.drawn.visible = a.wedge.visible = a.stand.visible = false; a.role = r; if (!r) return;
+    Object.assign(a, { arrived: false, back: false, told: null, moved: false, b: blank() });
+    a.pos.set(r.at[0], 0, r.at[1]);
+    if (r.to && reduced) { const k = r.loop ? 0.5 : 1; a.pos.set(lerp(r.at[0], r.to[0], k), 0, lerp(r.at[1], r.to[1], k)); a.arrived = !r.loop; }
+    a.act.bodyYaw = r.to && !a.arrived ? Math.atan2(r.to[0] - r.at[0], r.to[1] - r.at[1]) : 0;
+    direct(a, 0.001); a.p.snap(a.act);
+    a.p.root.scale.z = (a.p.look.height ?? 1) * (r.flat ? 0.03 : 1); a.stand.visible = !!r.flat;
+    place(a);
+  }
   function play(name: string) {
-    const s = SCENARIOS[name];
-    clock = 0; focusOn = -1; about.textContent = s.text;
-    for (const a of cast) { a.role = null; a.p.root.visible = a.wedge.visible = a.stand.visible = false; }
-    for (const r of s.roles) {
-      const a = cast[r.who];
-      Object.assign(a, { role: r, arrived: false, back: false, told: null, moved: false, b: blank() });
-      a.pos.set(r.at[0], 0, r.at[1]);
-      if (r.to && reduced) { const k = r.loop ? 0.5 : 1; a.pos.set(lerp(r.at[0], r.to[0], k), 0, lerp(r.at[1], r.to[1], k)); a.arrived = !r.loop; }
-      a.act.bodyYaw = r.to && !a.arrived ? Math.atan2(r.to[0] - r.at[0], r.to[1] - r.at[1]) : 0;
-      direct(a, 0.001); a.p.snap(a.act);
-      a.p.root.scale.z = (a.p.look.height ?? 1) * (r.flat ? 0.03 : 1); a.stand.visible = !!r.flat;
-      place(a);
-    }
-    column.visible = !!s.column; if (s.column) column.position.set(s.column[0], 0, s.column[1]);
+    now = SCENARIOS[name]; clock = 0; focusOn = -1; about.textContent = now.text; cast.forEach(cue);
+    column.visible = !!now.column; if (now.column) column.position.set(now.column[0], 0, now.column[1]);
   }
   const scenes = $$<HTMLButtonElement>('#scenarios button');
   for (const b of scenes) b.addEventListener('click', () => { choose(scenes, b); play(b.dataset.scenario!); });
@@ -335,24 +356,34 @@ export function robotWorld(): World {
     }
     // attend to whoever most likely wants something; do not flip between two similar people
     const all = here(), rank = (a: Actor) => (a.b.state === 'wants' ? 1 + a.b.score : a.b.state === 'lost' && a.b.score > 0.3 ? 0.9 + a.b.score : a.b.state === 'curious' ? 0.2 + a.b.score : 0);
+    if (!all.length) { focusOn = -1; return; }
     let best = all.reduce((p, q) => (rank(q) > rank(p) ? q : p));
-    const now = cast[focusOn];
-    if (now?.role && rank(now) > 0 && rank(best) < rank(now) + 0.15) best = now;
+    const last = cast[focusOn];
+    if (last?.role && rank(last) > 0 && rank(best) < rank(last) + 0.15) best = last;
     focusOn = rank(best) > 0 ? cast.indexOf(best) : -1;
   }
+  const wide = new Map<string, number>(); let measured = 0;   // how wide each label is, in pixels, in a picture this wide
   function report() {
-    const n: Record<State, number> = { wants: 0, curious: 0, unaware: 0, lost: 0 }, all = here(), many = all.length > 5;
+    const n: Record<State, number> = { wants: 0, curious: 0, unaware: 0, lost: 0 }, all = here(), many = all.length > 5, places: { t: HTMLElement; text: string; x0: number; y1: number; css: string; rank: number }[] = [];
     cast.forEach((a, i) => {
       const b = a.b, t = tags[i], show = !!a.role && (b.seen || b.state === 'lost');
       if (t.hidden === show) t.hidden = !show;
       if (!show) return;
       n[b.state]++;
       const [x0, y0, x1, y1] = b.rect, cut = a.role!.flat;
-      t.style.cssText = `--c:${STATE[b.state].color};left:${(x0 + 1) * 50}%;top:${(1 - y1) * 50}%;width:${(x1 - x0) * 50}%;height:${(y1 - y0) * 50}%`;
       t.classList.toggle('low', y1 > 0.8); t.classList.toggle('lost', b.state === 'lost'); t.classList.toggle('quiet', i !== focusOn && b.state !== 'wants');
       const text = cut ? 'picture' : b.state === 'wants' ? `wants something ${Math.round(b.score * 100)}%` : b.state === 'curious' ? 'curious' : b.state === 'lost' ? (b.score > 0.3 ? 'remembered' : '') : many ? '' : 'not aware';
       if (t.firstChild!.textContent !== text) t.firstChild!.textContent = text;
+      places.push({ t, text, x0, y1, css: `--c:${STATE[b.state].color};left:${(x0 + 1) * 50}%;top:${(1 - y1) * 50}%;width:${(x1 - x0) * 50}%;height:${(y1 - y0) * 50}%`, rank: (i === focusOn ? 8 : 0) + (b.state === 'wants' ? 4 : b.state === 'unaware' ? 0 : 2) + (t.classList.contains('mute') ? 0 : 1) });
     });
+    // no label leaves the picture, and where two would touch only the more important one is shown
+    const W = frame.width - 4, H = frame.height - 4, taken: [number, number, number][] = []; if (measured !== W) { wide.clear(); measured = W; }
+    for (const { t, text, x0, y1, css } of places.sort((p, q) => q.rank - p.rank)) {
+      const key = text.replace(/\d/g, '0'); if (!wide.has(key)) wide.set(key, (t.firstChild as HTMLElement).offsetWidth);
+      const w = wide.get(key)!, left = (x0 + 1) / 2 * W - (t.classList.contains('quiet') ? 1 : 2), x = clamp(left, 0, Math.max(W - w, 0)), y = (1 - y1) / 2 * H + (y1 > 0.8 ? 17 : 0), gap = t.classList.contains('mute') ? 9 : 2;
+      const mute = !!text && taken.some(([a, b, q]) => x < b + gap && x + w > a - gap && Math.abs(y - q) < 16 + gap);
+      t.classList.toggle('mute', mute); t.style.cssText = `${css};--x:${(x - left).toFixed(1)}px`; if (text && !mute) taken.push([x, x + w, y]);
+    }
     if (cast.some(a => a.role?.flat && a.b.seen)) n.unaware--;   // the cut-out is not a person
     for (const k of Object.keys(n) as State[]) if (counts[k].textContent !== String(n[k])) counts[k].textContent = String(n[k]);
   }
@@ -365,7 +396,7 @@ export function robotWorld(): World {
   }
 
   // --- moving people around ---------------------------------------------------
-  let held = -1, dragged = 0, active = false, tick = 0, bodyYaw = 0, headYaw = 0, headPitch = 0;
+  let frame = new DOMRect(), held = -1, dragged = 0, active = false, tick = 0, bodyYaw = 0, headYaw = 0, headPitch = 0;
   const look = v3(0, 1.1, 3), offset = v3(), start = v3();
   const hit = (ray: THREE.Raycaster) => {   // against simple upright cylinders, not every stitch
     let best = -1, near = 1e9;
@@ -382,11 +413,13 @@ export function robotWorld(): World {
   const spot = (i: number) => (i === 100 ? column.position : cast[i].pos);
 
   return {
-    id: 'robot', scene,
-    home: { target: v3(0, 0.95, 0.1), az: 0.45, el: 0.2, hw: 0.95, hh: 1.75 },
+    id: 'robot', calm: true, scene,
+    home: { target: v3(0, 0.95, 0.1), az: 0.45, el: 0.2, hw: 0.95, hh: 1.75, sharp: 0.6 },
     view: () => ({ target: v3(0, 0.75, 2.35), az: 1.95, el: 0.27, hw: 3.35, hh: 1.7 }),
-    prepare(compile) { chores.push(compile); setTimeout(() => later(work), 1200); },
-    enter() { while (cast.length < CAST.length) hire(); active = true; play($('#scenarios [aria-pressed=true]').dataset.scenario!); },
+    *more(prepare) {
+      while (cast.length < CAST.length) { yield* hire(prepare); yield; }
+    },
+    enter() { active = true; play($('#scenarios [aria-pressed=true]').dataset.scenario!); },
     leave() { active = false; held = -1; },
     grab(ray) {
       held = hit(ray); dragged = 0;
@@ -409,21 +442,21 @@ export function robotWorld(): World {
     },
     hot: ray => hit(ray) >= 0,
     update({ t, dt, focus, pointer, hovering, open }: Frame) {
-      const show = focus > 0.15, grow = smooth((focus - 0.15) * 1.6);
+      const show = focus > 0.15, grow = smooth((focus - 0.15) * 1.6); shop.update();
       if (show) clock += dt;
       for (const a of cast) {
         const on = show && !!a.role;
-        a.p.root.visible = on; a.wedge.visible = on && focus > 0.7 && !a.role!.flat; a.stand.visible = on && !!a.role!.flat;
+        a.p.drawn.visible = on; a.wedge.visible = on && focus > 0.7 && !a.role!.flat; a.stand.visible = on && !!a.role!.flat;
         if (!on) continue;
         direct(a, dt);
         if (!a.role!.flat) a.p.act(a.act, reduced ? 0 : t, dt); else { a.p.bodyYaw = a.act.bodyYaw; a.p.root.rotation.y = a.act.bodyYaw; }
         place(a);
         a.p.root.position.y = lerp(a.p.root.position.y, held >= 0 && cast[held] === a && dragged > 0.08 ? 0.1 : a.role!.flat ? 0.02 : 0, damp(14, dt));
-        const s = (a.p.look.height ?? 1) * Math.max(grow, 0.001); a.p.root.scale.set(s, s, s * (a.role!.flat ? 0.03 : 1));
+        a.grown = Math.min(1, a.grown + dt * 2.5); const s = (a.p.look.height ?? 1) * Math.max(grow * smooth(a.grown), 0.001); a.p.root.scale.set(s, s, s * (a.role!.flat ? 0.03 : 1));
         a.wedge.position.set(a.pos.x, 0.006, a.pos.z); a.wedge.rotation.y = a.p.yaw;
         const u = a.wedge.material.uniforms, col = STATE[a.b.state].color; u.c.value.lerp(tmp.set(col), damp(6, dt)); u.k.value = lerp(u.k.value, a.b.state === 'unaware' ? 0.3 : 0.75, damp(6, dt));
       }
-      column.visible = show && !!SCENARIOS[$('#scenarios [aria-pressed=true]').dataset.scenario!].column; column.scale.setScalar(Math.max(grow, 0.001));
+      column.visible = show && !!now.column; column.scale.setScalar(Math.max(grow, 0.001));
 
       const f = open ? cast[focusOn] : undefined, w = v3();
       if (f?.role) w.set(f.pos.x, 1.12, f.pos.z);
@@ -461,31 +494,30 @@ export function robotWorld(): World {
         if (tick === 1 && Math.floor(clock * 3) !== Math.floor((clock - dt * 3) * 3)) explain();
       }
     },
-    overlay(renderer, H) {
-      const r = pip.getBoundingClientRect();
+    read() { frame = pip.getBoundingClientRect(); },
+    overlay(inset, spare) {
+      const r = frame, what = `${mode} ${r.width} ${r.height}`;
       if (r.width < 2) return;
       const spot = `${r.left.toFixed(1)}px ${r.top.toFixed(1)}px / ${r.width.toFixed(1)}px ${r.height.toFixed(1)}px`;
       if (spot !== eyeSpot) document.body.style.setProperty('--eye', eyeSpot = spot);
-      eye.aspect = r.width / r.height; eye.updateProjectionMatrix();
-      renderer.setViewport(r.left, H - r.bottom, r.width, r.height);
-      renderer.setScissor(r.left, H - r.bottom, r.width, r.height);
+      if (!spare && what === shown) return inset(null, eye, r, 0, mode !== 'camera');
+      shown = what; eye.aspect = r.width / r.height; eye.updateProjectionMatrix();
       const wedges = cast.filter(a => a.wedge.visible);
-      robot.root.visible = cone.visible = halo.visible = false; for (const a of wedges) a.wedge.visible = false;
+      robot.drawn.visible = cone.visible = halo.visible = false; for (const a of wedges) a.wedge.visible = false;
       const swap: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
-      if (mode === 'depth') { scene.overrideMaterial = depthMat; floor.visible = false; depthFloor.visible = true; renderer.setClearColor('#08292a'); }
+      if (mode === 'depth') { scene.overrideMaterial = depthMat; floor.visible = false; depthFloor.visible = true; }
       else if (mode === 'attention') {
-        renderer.setClearColor('#0a2f28'); floor.visible = false;
+        floor.visible = shop.room.visible = false;
         const paintAll = (o: THREE.Object3D, m: THREE.Material) => o.traverse(c => { if (c instanceof THREE.Mesh) { swap.push([c, c.material]); c.material = m; } });
-        for (const a of here()) paintAll(a.p.root, flat[a.b.state]);
+        for (const a of here()) paintAll(a.p.drawn, flat[a.b.state]);
         paintAll(column, wall);
-      } else renderer.setClearColor('#0e7a5c');
-      renderer.clear();
-      renderer.render(scene, eye);
-      scene.overrideMaterial = null; floor.visible = true; depthFloor.visible = false;
+      }
+      inset(scene, eye, r, { camera: '#0e7a5c', depth: '#08292a', attention: '#0a2f28' }[mode], mode !== 'camera');
+      scene.overrideMaterial = null; floor.visible = shop.room.visible = true; depthFloor.visible = false;
       for (const [m, old] of swap) m.material = old;
-      robot.root.visible = true; for (const a of wedges) a.wedge.visible = true;
+      robot.drawn.visible = true; for (const a of wedges) a.wedge.visible = true;
     },
   };
 }
 const tmp = new THREE.Color();
-let eyeSpot = '';   // where the camera picture was last drawn, for the window in style.css
+let shown = '', eyeSpot = '';   // where the camera picture was last drawn, for the window in style.css

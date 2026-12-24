@@ -7,14 +7,17 @@
   <meta name="description" content="Interactive 3D portfolio: a talking drone, a driverless race car, a robot that learns when people are paying attention to it, and a tiny GhostNet you can take apart.">
   <meta name="theme-color" content="#1b4fd1">
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/node_modules/@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/src/style.css">
   <script type="module" src="/src/main.ts"></script>
 </head>
 <body data-open="">
   <script>
     // before the first paint, with the same rules as in main.ts: side by side or stacked, how wide the labels are, and which project the link is for
-    { const side = innerWidth >= 760 && innerWidth > innerHeight * 0.95; document.body.classList.toggle('columns', side);
+    { const side = innerWidth > innerHeight * 0.95 && (innerWidth >= 760 || innerHeight < 520); document.body.classList.toggle('columns', side);
       document.body.style.setProperty('--wd', side ? Math.min(150, Math.max(50, 62 + (innerWidth / 4 - 190) * 0.21)) : 90); }
-    if (['#drone', '#arus', '#robot', '#ghostnet'].includes(location.hash)) document.body.dataset.open = location.hash.slice(1);
+    if (['#drone', '#arus', '#robot', '#ghostnet'].includes(location.hash)) document.body.dataset.ground = document.body.dataset.open = location.hash.slice(1);
   </script>
   <canvas id="stage" aria-hidden="true"></canvas>
 
@@ -48,6 +51,10 @@
       <a class="band" href="#robot"><strong>Robot vision</strong><span>Next semester: who is watching?</span></a>
       <a class="band" href="#ghostnet"><strong>Tiny GhostNet</strong><span>Take a neural network apart</span></a>
     </div>
+    <script>
+      // also before the first paint: stacked, the first set is taller, because the text above lies on it. The same sum as in `arrange` in main.ts
+      { const b = document.getElementById('intro').getBoundingClientRect().bottom, q = 3.44 * b / (innerHeight - b); document.body.style.setProperty('--first', `${(1 + q) / (4 + q) * innerHeight}px`); }
+    </script>
 
     <div id="pins"></div>
 

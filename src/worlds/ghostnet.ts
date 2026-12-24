@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { $, $$, box, canvasTexture, choose, clamp, coat, damp, el, type Frame, lerp, mat, mesh, paint, pin, reduced, studio, textured, v3, type World } from '../kit';
+import { $, $$, box, canvasTexture, choose, clamp, coat, damp, el, type Frame, lerp, mat, mesh, paint, pin, reduced, studio, textured, v3, type Steps, type World } from '../kit';
+import { GALLERY, gallery } from '../places/gallery';
 
 const SET = '#f4a4b6', INK = '#3b0b25', BERRY = '#a3124a', CREAM = '#fff6ee', SUN = '#ffb81c';
 const N = 16;
@@ -84,12 +84,12 @@ const heat = ['#fff1ea', '#f9b27c', '#d1274f', '#4a0a2c'].map(c => new THREE.Col
 const heatAt = (v: number, out: THREE.Color) => { const k = clamp(v, 0, 1) * 3, i = Math.min(2, Math.floor(k)); return out.copy(heat[i]).lerp(heat[i + 1], k - i); };
 
 // ---------------------------------------------------------------- a feature map made of tiles
-const tile = new RoundedBoxGeometry(0.92, 0.92, 1, 2, 0.15);
+const tile = box(0.92, 0.92, 1, 0.15, 1); tile.setIndex([...tile.index!.array].slice(0, -54));   // without the back, which is the last side: it is inside the frame
 class Grid {
   group = new THREE.Group();
   inst: THREE.InstancedMesh;
-  private col = new Float32Array(N * N * 3); private goal = new Float32Array(N * N * 3);
-  private z = new Float32Array(N * N); private zGoal = new Float32Array(N * N);
+  private col = Float32Array.from({ length: N * N * 3 }, (_, i) => heat[0].toArray()[i % 3]); private goal = this.col.slice();   // empty tiles, until they are filled in
+  private z = new Float32Array(N * N).fill(0.2); private zGoal = this.z.slice();
   size: number; back: THREE.Mesh; material: THREE.MeshStandardMaterial;
   constructor(public cell: number, opacity = 1, frame = CREAM) {
     this.size = cell * N;
@@ -98,7 +98,7 @@ class Grid {
     // glazed tiles: each one shows a different part of the texture
     this.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
       #ifdef USE_NORMALMAP
-        vec2 own = instanceMatrix[3].xy * 3.7; vNormalMapUv += own; vMapUv += own; vRoughnessMapUv += own;
+        vNormalMapUv += instanceMatrix[3].xy * 3.7;
       #endif`); };
     this.inst.castShadow = opacity === 1; this.inst.receiveShadow = opacity === 1; this.inst.frustumCulled = false;
     this.back = mesh(box(this.size + cell * 0.9, this.size + cell * 0.9, cell * 0.5, cell * 0.24), coat(frame, { transparent: opacity < 1, opacity: opacity < 1 ? opacity * 0.75 : 1 }), 0, 0, -cell * 0.35, opacity === 1);
@@ -133,8 +133,9 @@ function frame3(w: number, m: THREE.Material, r = 0.02) {
 
 type Tech = 'conv' | 'pointwise' | 'ghost' | 'distill' | 'regular';
 
-export function ghostWorld(): World {
-  const { scene } = studio(SET, { shadow: 0.3, reach: 6, envI: 0.5, mirror: 0.42 });
+export function* ghostWorld(): Steps<World> {
+  const { scene, tone } = studio(SET, GALLERY);
+  yield; const court = yield* gallery(scene, tone); yield;
   let fruit = 'watermelon', px = pixels(fruit), L = luma(px);
   const inkFlat = paint(INK), sun = coat(SUN, { roughness: 0.35, emissive: SUN, emissiveIntensity: 0.35 });
   const stages = {} as Record<Tech | 'home', { g: THREE.Group; k: number; tick: (f: Frame) => void; refresh: () => void }>;
@@ -278,7 +279,7 @@ export function ghostWorld(): World {
       n.children.forEach(c => { c.position.x -= (x - gap) / 2; }); return n;
     };
     const teacher = net([2.0, 1.8, 1.6, 1.35, 1.1, 0.85, 0.6], INK, 0.4), student = net([0.62, 0.5, 0.38], BERRY, 0.26);
-    teacher.position.set(-1.75, 2.75, -0.9); student.position.set(2.05, 2.05, -0.9); g.add(teacher, student);
+    teacher.position.set(-1.75, 2.75, -0.9); student.position.set(1.7, 2.05, -0.9); g.add(teacher, student);
     const row = (x0: number) => names.map((_, i) => { const b = mesh(box(0.23, 1, 0.23, 0.04), coat(colors[i])); b.position.set(x0 + (i - 4.5) * 0.31, 0, 0.7); g.add(b); return b; });
     const tb = row(-1.85), sb = row(1.85), hs = Array(10).fill(0), ht = Array(10).fill(0);
     const plate = (x: number) => { const p = mesh(box(3.3, 0.05, 1.5, 0.02), mat('#efe0d4'), x, 0.0, 1.15); g.add(p); const tx = canvasTexture(1320, 420, c => {
@@ -302,7 +303,7 @@ export function ghostWorld(): World {
       });
       teacher.rotation.y = 0.35 + (reduced ? 0 : Math.sin(t * 0.5) * 0.12); student.rotation.y = -0.3 + (reduced ? 0 : Math.sin(t * 0.6) * 0.15);
     }, () => {}, g);
-    caption('distill', 'Teacher', () => v3(-1.75, 4.0, -0.9)); caption('distill', 'Student', () => v3(2.05, 2.62, -0.9));
+    caption('distill', 'Teacher', () => v3(-1.75, 4.0, -0.9)); caption('distill', 'Student', () => v3(1.7, 2.62, -0.9));
   }
 
   // --- regularization
@@ -369,14 +370,14 @@ export function ghostWorld(): World {
   tabs.forEach(b => b.addEventListener('click', () => { setTech(b.dataset.tech as Tech); stages[tech].refresh(); }));
   setTech('conv');
   const fruits = $$<HTMLButtonElement>('#fruits button');
-  fruits.forEach(b => b.addEventListener('click', () => { fruit = b.dataset.fruit!; choose(fruits, b); px = pixels(fruit); L = luma(px); for (const s of ['conv', 'pointwise', 'ghost', 'regular'] as const) stages[s].refresh(); }));
+  fruits.forEach(b => b.addEventListener('click', () => { fruit = b.dataset.fruit!; choose(fruits, b); px = pixels(fruit); L = luma(px); court.show(fruit); for (const s of ['conv', 'pointwise', 'ghost', 'regular'] as const) stages[s].refresh(); }));
 
   let clock = 0;
   const SHOTS: Record<Tech, [number, number, number]> = { conv: [3.75, 2.15, 1.75], pointwise: [3.75, 2.15, 1.65], ghost: [4.05, 2.6, 2.05], distill: [4.0, 2.6, 1.85], regular: [3.75, 2.3, 1.8] };
   return {
-    id: 'ghostnet', scene,
-    home: { target: v3(0.2, 1.9, -0.2), az: 0.25, el: 0.1, hw: 1.75, hh: 2.35 },
-    view: () => { const [hw, hh, y] = SHOTS[tech]; return { target: v3(0, y, 0), az: 0.05, el: tech === 'distill' ? 0.3 : 0.12, hw, hh }; },
+    id: 'ghostnet', calm: true, scene,
+    home: { target: v3(0.2, 1.9, -0.2), az: 0.25, el: 0.1, hw: 1.75, hh: 2.35, sharp: 0.6 },
+    view: () => { const [hw, hh, y] = SHOTS[tech]; return { target: v3(0, y, 0), az: 0.05, el: tech === 'distill' ? 0.3 : 0.12, hw, hh, sharp: 6 }; },
     enter() { stages[tech].refresh(); },
     hot(ray) {
       for (const grid of pickable[tech] ?? []) {
@@ -388,12 +389,13 @@ export function ghostWorld(): World {
       return false;
     },
     update(f) {
-      clock = f.t;
-      const showing = f.focus > 0.45 ? tech : 'home';
-      for (const [id, s] of Object.entries(stages)) {
-        s.k = lerp(s.k, id === showing ? 1 : 0, damp(id === showing ? 7 : 16, f.dt));
-        s.g.visible = s.k > 0.02 && (id === showing || s.k > 0.3);
-        s.g.scale.setScalar(0.85 + 0.15 * s.k); s.g.position.y = (1 - s.k) * -0.4;
+      clock = f.t; court.update(f.t, f.dt);
+      // one after the other: what is there shrinks into the middle, then the next thing grows out of it
+      const showing = f.focus > 0.45 ? tech : 'home', all = Object.entries(stages), busy = all.some(([id, s]) => id !== showing && s.g.visible);
+      for (const [id, s] of all) {
+        s.k = reduced ? +(id === showing) : clamp(s.k + f.dt * (id !== showing ? -6.5 : busy ? 0 : 1.9), 0, 1);
+        const u = s.k - 1, size = 1 + 2.2 * u ** 3 + 1.2 * u ** 2; s.g.visible = s.k > 0;
+        s.g.scale.setScalar(Math.max(size, 1e-3)); s.g.position.y = (1 - size) * 1.75;
         if (s.g.visible) s.tick(f);
       }
     },

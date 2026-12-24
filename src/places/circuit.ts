@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { canvasTexture, ground, lerp, reduced, scenic, type Sky, smooth, type Studio, type Tone, v3, type V3 } from '../kit';
-import { crowd, dice, fir, flags, foliage, grass, hills, leafy, noise2, pool, type Pose, type Put, scatter, Scenery } from '../scenery';
+import { crowd, dice, fir, flags, foliage, grass, hills, leafy, noise2, pool, type Pose, type Put, scatter, Scenery, unseen } from '../scenery';
+import { merge } from '../shapes';
 
 /** The race car's home: a small circuit on a red evening. */
 const SKY: Sky = { top: '#8c1f10', mid: '#c7311a', low: '#ee7850', clouds: ['#b93a22', '#ffb394'], amount: 0.85 };
@@ -34,7 +34,7 @@ float tri(float x, float p) { return abs(mod(x, p) - p * .5); }
 void ground(vec2 m, inout vec3 col, inout float wet, inout vec2 n) {
   vec2 q = abs(m) - vec2(${(X - R).toFixed(2)}, ${(Z - R).toFixed(2)}); float rail = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - ${R.toFixed(2)}, r = length(m);
   vec2 f = texture2D(track, clamp(${WHERE}, .004, .996)).rg; float d = f.r, reach = mix(1.16, .56, smoothstep(.3, .7, f.g));
-  vec4 a = texture2D(sheet, m / 2.9), b = texture2D(sheet, m.yx / .77 + .3), e = texture2D(sheet, m / 15. + .4);
+  vec4 a = cloud(m, 2.9, 0.), b = cloud(m.yx, .77, .3), e = cloud(m, 15., .4);
   float fine = near(m, .05), mid = near(m, .3); vec3 base = col, pale = mix(base, vec3(1.), .62);
   float grit = .92 + (a.r - .5) * .16 + (b.g - .5) * .26 * mix(.2, 1., fine) - a.b * .08 * mid;
   // lawn, mown in squares
@@ -51,7 +51,7 @@ void ground(vec2 m, inout vec3 col, inout float wet, inout vec2 n) {
   col = mix(col, base * mix(.16, .44, .5 * b.g + .5 * e.r), meadow);
   float road = step(d, 0.) * (1. - path);
   wet = mix(mix(0., .42, edge(d - reach)), .4, path); wet = mix(wet, mix(.6, 1., smoothstep(.42, .62, e.r)), road) * (1. - meadow);
-  n = mix(slope(m / .6) * .9, slope(m / 1.4) * .32, max(edge(d - reach), path));
+  n = mix(slope(m, .6) * .9, slope(m, 1.4) * .32, max(edge(d - reach), path));
 }`;
 
 export const CIRCUIT: Studio = { shadow: 0.5, reach: 8.6, mirror: 0.55, softness: 0.1, sky: SKY, ground: RUNOFF, uniforms: { track }, far: [17, 74], pool: 14 };
@@ -80,10 +80,10 @@ function sign(i: number, w: number, h: number, p: Put) {
   return g.applyMatrix4(new THREE.Matrix4().compose(v3(p.x, p.y, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(p.rx, p.ry, p.rz, 'YXZ')), v3(1, 1, 1)));
 }
 
-export function circuit(scene: THREE.Scene, tone: Tone) {
-  const d = dice(11), land = hills(tone, { from: 15.5, to: 78, high: 6.6, seed: 5.1, shade: [-0.76, -0.34] }), atlas = signs(), paper = scenic(new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.55 }));
-  scene.add(land.mesh);
-
+export function* circuit(scene: THREE.Scene, tone: Tone) {
+  const d = dice(11), land = yield* hills(tone, { from: 15.5, to: 78, high: 6.6, seed: 5.1, shade: [-0.76, -0.34] }), atlas = signs(), paper = scenic(new THREE.MeshStandardMaterial({ map: atlas, roughness: 0.55 }));
+  scene.add(ground(land.mesh));
+  yield;
   // --- trees behind the stands, then woods on the hills
   const firs: Parameters<typeof scatter>[2] = [], broad: Parameters<typeof scatter>[2] = [];
   for (let i = 0; i < 4200 && firs.length < 900; i++) {
@@ -92,17 +92,18 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
     if (r < 22 && k < 0.66 && broad.length < 170) broad.push({ p: { x, y: land.height(x, z) - 0.05, z, ry: d(0, 6), s: d(2, 3.3) }, c: tone(d(-0.66, -0.3)) });
     else firs.push({ p: { x, y: land.height(x, z) - 0.08, z, ry: d(0, 6), s: [d(0.9, 1.6), d(1.2, 2.5), d(0.9, 1.6)] }, c: tone(d(-0.74, -0.44)) });
   }
-  scene.add(scatter(fir(4), foliage(), firs), scatter(leafy(3), foliage(), broad));
+  scene.add(ground(yield* scatter(fir(4), foliage(), firs)), ground(yield* scatter(leafy(3), foliage(), broad)));
+  yield;
   // --- lawns between the stripes. The blades know where the road is, and make room when it moves
   const where = { name: 'track', uniforms: { track }, glsl: `vec2 m = root.xz; vec2 f = texture2D(track, clamp(${WHERE}, .004, .996)).rg; grown = smoothstep(0., .12, f.r - mix(1.2, .6, step(.5, f.g)));` };
-  scene.add(ground(grass(tone, 13000, () => { for (;;) { const x = d(-X, X), z = d(-Z, Z), q = Math.hypot(Math.max(Math.abs(x) - X + R, 0), Math.max(Math.abs(z) - Z + R, 0)); if (q < R - 0.56) return [x, z]; } }, { high: 0.05, wide: 0.42, tuft: 6, shade: [-0.7, -0.26], where })));
-  scene.add(grass(tone, 6000, () => { const a = d(0, 6.283), r = 11.9 + d() ** 1.6 * 5; return [Math.sin(a) * r, Math.cos(a) * r]; }, { high: 0.2, wide: 0.8, shade: [-0.72, -0.16], seed: 8 }));
+  scene.add(ground(yield* grass(tone, 13000, () => { for (;;) { const x = d(-X, X), z = d(-Z, Z), q = Math.hypot(Math.max(Math.abs(x) - X + R, 0), Math.max(Math.abs(z) - Z + R, 0)); if (q < R - 0.56) return [x, z]; } }, { high: 0.05, wide: 0.42, tuft: 6, shade: [-0.7, -0.26], where })));
+  scene.add(yield* grass(tone, 6000, () => { const a = d(0, 6.283), r = 11.9 + d() ** 1.6 * 5; return [Math.sin(a) * r, Math.cos(a) * r]; }, { high: 0.2, wide: 0.8, shade: [-0.72, -0.16], seed: 8 }));
 
   const s = new Scenery(tone, { surface: 'plaster', grounded: 0.7 }), people: Parameters<typeof crowd>[0] = [], cloth: Parameters<typeof flags>[0] = [], pictures: THREE.BufferGeometry[] = [];
   const shirt = () => tone(d() < 0.17 ? d(0.6, 0.95) : d(-0.88, 0.22));
   const put = (x: number, z: number, ry: number, lx: number, lz: number): [number, number] => [x + Math.cos(ry) * lx + Math.sin(ry) * lz, z - Math.sin(ry) * lx + Math.cos(ry) * lz];
   const person = (x: number, y: number, z: number, ry: number, pose: Pose) => people.push({ p: { x, y, z, ry, s: 0.93 * d(0.92, 1.06) }, c: shirt(), pose });
-
+  yield;
   // --- barrier: advertising boards on the straights, tyres in the corners
   const board = (x: number, z: number, ry: number, i: number, w: number) => {
     s.at({ x, z, ry }, () => { s.box(w - 0.02, 0.44, 0.035, -0.35, 0, 0.27, 0).box(w, 0.035, 0.06, 0.3, 0, 0.5, 0); for (const e of [-1, 1]) s.box(0.05, 0.05, 0.4, -0.5, e * w * 0.36, 0.025, -0.12).bar(v3(e * w * 0.36, 0.44, -0.02), v3(e * w * 0.36, 0.04, -0.3), 0.012, -0.2); });
@@ -110,15 +111,15 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
   };
   const order = [0, 5, 1, 2, 7, 3, 4, 6];
   for (let i = 0; i < 6; i++) { const x = (i - 2.5) * 1.7; board(x, -Z, 0, order[i], 1.7); board(-x, Z, Math.PI, order[(i + 4) % 8], 1.7); }
-  for (let i = 0; i < 4; i++) { const z = (i - 1.5) * 1.75; board(X, z, -Math.PI / 2, order[(i + 2) % 8], 1.75); board(-X, -z, Math.PI / 2, order[(i + 5) % 8], 1.75); }
+  for (let i = 0; i < 4; i++) { const z = (i - 1.5) * 1.75; board(X, z, -Math.PI / 2, order[(i + 2) % 8], 1.75); board(-X, -z, Math.PI / 2, [3, 4, 6, 7][i], 1.75); }   // no words behind the start gate, which has its own
   const stack: THREE.Vector2[] = [new THREE.Vector2(0.085, 0.33)]; for (let i = 2; i >= 0; i--) for (const [r, y] of [[0.1, 0.108], [0.15, 0.106], [0.168, 0.085], [0.17, 0.055], [0.168, 0.025], [0.15, 0.003]]) stack.push(new THREE.Vector2(r, y + i * 0.11));
   const tyres: Parameters<typeof scatter>[2] = [];
   for (const [cx, cz, a0] of [[1, 1, 0], [1, -1, 1], [-1, -1, 2], [-1, 1, 3]]) for (let i = 0; i < 11; i++) for (let row = 0; row < 2; row++) {
     const a = (a0 + (i + 0.5 + row * 0.5) / 11) * Math.PI / 2; if (row && i === 10) continue;
     tyres.push({ p: { x: cx * (X - R) + Math.sin(a) * (R + row * 0.3), z: cz * (Z - R) + Math.cos(a) * (R + row * 0.3), ry: d(0, 6), rx: d(-0.02, 0.02) }, c: row ? tone(-0.88) : tone(Math.floor(i / 2) % 2 ? 0.92 : -0.1) });
   }
-  scene.add(scatter(new THREE.LatheGeometry(stack.reverse(), 18).toNonIndexed(), scenic(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide })), tyres, true));
-
+  scene.add(yield* scatter(new THREE.LatheGeometry(stack.reverse(), 16), scenic(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide })), tyres), yield* scatter(new THREE.CylinderGeometry(0.165, 0.165, 0.33, 12).translate(0, 0.165, 0), unseen, tyres.map(({ p }) => ({ p })), true));
+  yield;
   // --- grandstand with a roof, and a small open one opposite
   const stand = (x: number, z: number, ry: number, w: number, rows: number, roof: boolean) => {
     const deep = rows * 0.42, top = 0.36 + rows * 0.23;
@@ -146,21 +147,21 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
     }
   };
   stand(1.5, -6.75, 0, 9, 7, true); stand(-2.4, 6.8, Math.PI, 5.4, 4, false);
-
+  yield;
   // --- debris fence in front of the big stand
   for (let i = 0; i <= 8; i++) { const x = -5.1 + i * 1.275; s.bar(v3(x, 0, -Z - 0.34), v3(x, 1, -Z - 0.34), 0.016, 0.1).bar(v3(x, 1, -Z - 0.34), v3(x, 1.16, -Z - 0.2), 0.014, 0.1); } for (const y of [0.66, 0.82, 0.98]) s.bar(v3(-5.1, y, -Z - 0.34), v3(5.1, y, -Z - 0.34), 0.005, 0.2, 4);
-
+  yield;
   // --- floodlights
   for (const [x, z] of [[8.9, -6.6], [-8.6, -4.6], [8.6, 7.4], [-8.4, 7.2]]) s.at({ x, z, ry: Math.atan2(-x, -z) }, () => {
     s.box(0.6, 0.2, 0.6, -0.2, 0, 0.1).tube(0.035, 0.075, 5.4, 0.2, 0, 2.8, 0).box(1.5, 0.04, 0.04, 0.1, 0, 5.05, 0.05).box(1.5, 0.04, 0.04, 0.1, 0, 5.4, 0.05).box(0.04, 0.6, 0.04, 0.1, -0.5, 5.22, 0.05).box(0.04, 0.6, 0.04, 0.1, 0.5, 5.22, 0.05);
     for (let k = 0; k < 8; k++) s.at({ x: (k % 4 - 1.5) * 0.36, y: k < 4 ? 5.05 : 5.4, z: 0.12, rx: 0.52 }, () => s.box(0.3, 0.26, 0.12, -0.6, 0, 0, 0).glow(new THREE.PlaneGeometry(0.25, 0.21), '#ffe9d2', 5.5, { z: 0.064 }));
     for (let k = 0; k < 14; k++) s.bar(v3(0.07, 0.7 + k * 0.3, 0), v3(0.17, 0.7 + k * 0.3, 0), 0.007, 0.3, 4); s.bar(v3(0.17, 0.6, 0), v3(0.17, 4.8, 0), 0.008, 0.3, 4);
   });
-
+  yield;
   // --- paddock on the right: tents with benches, tool chests and spare wheels, and the truck
   const tent = (x: number, z: number, ry: number, shade: number) => s.at({ x, z, ry }, () => {
     for (const a of [-0.92, 0.92]) for (const b of [-0.92, 0.92]) s.tube(0.022, 0.022, 1.32, 0.5, a, 0.66, b, { n: 8 }).box(0.14, 0.03, 0.14, -0.4, a, 0.015, b);
-    s.add(new THREE.ConeGeometry(1.36, 0.52, 4, 5).toNonIndexed().rotateY(Math.PI / 4), shade, { y: 1.6 }); for (const e of [-1, 1]) s.box(1.94, 0.17, 0.014, shade - 0.12, 0, 1.27, e * 0.96).box(0.014, 0.17, 1.94, shade - 0.12, e * 0.96, 1.27, 0); s.tube(0.02, 0.03, 0.12, 0.6, 0, 1.9, 0);
+    s.add(new THREE.ConeGeometry(1.36, 0.52, 4, 5).rotateY(Math.PI / 4), shade, { y: 1.6 }); for (const e of [-1, 1]) s.box(1.94, 0.17, 0.014, shade - 0.12, 0, 1.27, e * 0.96).box(0.014, 0.17, 1.94, shade - 0.12, e * 0.96, 1.27, 0); s.tube(0.02, 0.03, 0.12, 0.6, 0, 1.9, 0);
     s.box(1.9, 0.9, 0.012, shade - 0.2, 0, 0.75, -0.95);
     s.box(1.2, 0.035, 0.44, 0.6, -0.2, 0.42, -0.6); for (const a of [-0.74, 0.34]) for (const b of [-0.78, -0.42]) s.bar(v3(a, 0, b), v3(a, 0.41, b), 0.011, 0.3); s.box(0.3, 0.012, 0.2, -0.7, -0.4, 0.445, -0.56).box(0.3, 0.19, 0.012, -0.7, -0.4, 0.54, -0.67, { rx: -0.2 }).glow(new THREE.PlaneGeometry(0.27, 0.16), '#ffd9c2', 1.5, { x: -0.4, y: 0.54, z: -0.661, rx: -0.2 }).box(0.16, 0.12, 0.12, -0.2, 0.1, 0.5, -0.62).tube(0.03, 0.03, 0.12, 0.8, 0.26, 0.5, -0.55, { n: 12 });
     s.at({ x: 0.66, z: -0.55 }, () => { s.box(0.36, 0.44, 0.28, -0.05, 0, 0.29, 0); for (let i = 0; i < 4; i++) s.box(0.32, 0.075, 0.02, 0.18, 0, 0.13 + i * 0.1, 0.145).box(0.2, 0.012, 0.02, 0.8, 0, 0.145 + i * 0.1, 0.16); s.box(0.38, 0.03, 0.3, -0.6, 0, 0.525, 0); });
@@ -175,7 +176,7 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
   });
   for (const [x, z, ry] of [[8.5, -2.6, -1.5], [8.75, -3.4, -1.2], [8.45, -0.7, -1.7], [8.9, -1.5, 0.4], [8.4, 1.1, -1.5], [8.5, 1.8, -1.9], [8.6, 3.3, -1.4], [8.1, -4.6, -1], [-8.2, 0.7, 1.5], [-8.3, 1.2, 1.7], [-8.1, 2.4, 1.4], [-8.5, 3.6, 1.6], [2.2, 6.7, 3.1], [2.7, 6.5, 3.3], [3.4, 6.8, 2.9], [4.4, 6.6, 3.2], [-6.9, 6.3, 2.4], [6.6, 6.2, -2.3]]) person(x, 0, z, ry, d() < 0.15 ? 'cheer' : 'stand');
   for (const [x, z] of [[8.6, -2.9], [8.6, 1.3], [-8.4, 3.2]]) scene.add(pool('#ffc9a0', 3.2, 3.2, { x, y: 0.012, z }, 0.4));
-
+  yield;
   // --- the big screen shows the track as it is now, and where the car is
   const star = { value: v3(0, 0, reduced ? 0 : 1) };
   s.at({ x: -5.9, z: -8.1, ry: 0.42 }, () => {
@@ -194,8 +195,8 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
   }));
   screen.position.set(-5.9 + Math.sin(0.42) * 0.105, 2.3, -8.1 + Math.cos(0.42) * 0.105); screen.rotation.y = 0.42; scene.add(screen);
 
-  scene.add(s.build(), crowd(people, star), flags(cloth)); scene.add(new THREE.Mesh(mergeGeometries(pictures), paper));
-
+  scene.add(yield* s.build(), ground(yield* crowd(people, star)), ground(yield* flags(cloth))); scene.add(new THREE.Mesh(merge(pictures), paper));
+  yield;
   // --- the start gate stands over the road, wherever the road goes
   const gate = new THREE.Group(), g = new Scenery(tone, { surface: 'plaster', grounded: 0.5 }), faces: THREE.BufferGeometry[] = [];
   for (const e of [-1, 1]) {
@@ -204,11 +205,11 @@ export function circuit(scene: THREE.Scene, tone: Tone) {
     for (let i = 0; i < 9; i++) { const y = i * 0.2 + 0.05, f = i % 2 ? 1 : -1; for (const b of [-1, 1]) g.bar(v3(-0.09 * f, y, e * 1.3 + b * 0.07), v3(0.09 * f, y + 0.2, e * 1.3 + b * 0.07), 0.007, 0.6, 4); for (const a of [-1, 1]) g.bar(v3(a * 0.09, y, e * 1.3 - 0.07 * f), v3(a * 0.09, y + 0.2, e * 1.3 + 0.07 * f), 0.007, 0.6, 4); }
   }
   for (const a of [-1, 1]) for (const y of [1.56, 1.86]) g.bar(v3(a * 0.09, y, -1.37), v3(a * 0.09, y, 1.37), 0.013, 0.7);
-  for (let i = 0; i < 13; i++) { const z = -1.3 + i * 0.2, f = i % 2; g.bar(v3(-0.09, 1.86, z), v3(0.09, 1.86, z + 0.2), 0.007, 0.6, 4); for (const a of [-1, 1]) g.bar(v3(a * 0.09, f ? 1.56 : 1.86, z), v3(a * 0.09, f ? 1.86 : 1.56, z + 0.2), 0.007, 0.6, 4); }
-  g.box(0.13, 0.31, 1.7, -0.75, 0, 1.71, 0, { r: 0.02 }); for (const a of [-1, 1]) faces.push(sign(a > 0 ? 2 : 4, 1.62, 0.28, { x: a * 0.071, y: 1.71, ry: a * Math.PI / 2 }));
+  for (let i = 0; i < 13; i++) { const z = -1.3 + i * 0.2, f = i % 2; if (i > 2 && i < 10) continue; g.bar(v3(-0.09, 1.86, z), v3(0.09, 1.86, z + 0.2), 0.007, 0.6, 4); for (const a of [-1, 1]) g.bar(v3(a * 0.09, f ? 1.56 : 1.86, z), v3(a * 0.09, f ? 1.86 : 1.56, z + 0.2), 0.007, 0.6, 4); }
+  g.box(0.226, 0.35, 1.7, -0.75, 0, 1.71, 0, { r: 0.02 }); for (const a of [-1, 1]) faces.push(sign(a > 0 ? 2 : 4, 1.62, 0.3, { x: a * 0.1145, y: 1.71, ry: a * Math.PI / 2 }));   // around the bars, so that none of them crosses the letters
   g.box(0.1, 0.11, 0.86, -0.9, 0, 1.47, 0, { r: 0.02 }); for (let i = 0; i < 5; i++) for (const a of [-1, 1]) g.glow(new THREE.CircleGeometry(0.036, 18), '#ff4a30', 4, { x: a * 0.052, y: 1.47, z: (i - 2) * 0.155, ry: a * Math.PI / 2 });
-  gate.add(g.build(), new THREE.Mesh(mergeGeometries(faces), paper)); scene.add(gate);
-
+  gate.add(yield* g.build(), new THREE.Mesh(merge(faces), paper)); scene.add(gate);
+  yield;
   // --- kerbs grow on the inside of the bends
   const band = canvasTexture(64, 8, c => { c.fillStyle = '#f6ebe2'; c.fillRect(0, 0, 64, 8); c.fillStyle = '#b8220e'; c.fillRect(0, 0, 32, 8); }).tex; band.wrapS = THREE.RepeatWrapping; band.anisotropy = 16;
   const kerbs = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({ map: band, roughness: 0.5, side: THREE.DoubleSide })); kerbs.receiveShadow = true; kerbs.frustumCulled = false; scene.add(kerbs);

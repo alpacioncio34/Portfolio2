@@ -1,3 +1,9 @@
+/* only the letters this page uses. The display font waits for itself, so a heading never changes its shape in front of your eyes */
+@font-face { font-family: 'Anybody Variable'; font-weight: 100 900; font-stretch: 50% 150%; font-display: block; src: url('@fontsource-variable/anybody/files/anybody-latin-standard-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Anybody Variable'; font-style: italic; font-weight: 100 900; font-stretch: 50% 150%; font-display: block; src: url('@fontsource-variable/anybody/files/anybody-latin-standard-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Hanken Grotesk Variable'; font-weight: 100 900; font-display: swap; src: url('@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Hanken Stand-in'; src: local('Liberation Sans'), local('Arial'); size-adjust: 100.4%; ascent-override: 99.6%; descent-override: 29.9%; line-gap-override: 0%; }   /* takes exactly the same room */
+
 :root {
   --bg: #1b4fd1; --fg: #fff; --on: #1b4fd1; --line: rgb(255 255 255 / .38); --tint: rgb(255 255 255 / .14);
   --display: 'Anybody Variable', sans-serif;
@@ -6,6 +12,8 @@
 }
 [data-open=arus] { --bg: #c7311a; --on: #a02310; --tint: rgb(255 255 255 / .1); }
 [data-open=robot] { --bg: #0b6a50; --on: #0b5943; }
+/* the ground behind the text keeps the colour of the project that was open last, so it can fade out in it */
+body { --ground: #1b4fd1; } body[data-ground=arus] { --ground: #c7311a; } body[data-ground=robot] { --ground: #0b6a50; } body[data-ground=ghostnet] { --ground: #f4a4b6; }
 [data-open=ghostnet] { --bg: #f4a4b6; --fg: #3b0b25; --on: #fff6ee; --line: rgb(59 11 37 / .4); --tint: rgb(59 11 37 / .09); color-scheme: light; }
 
 * { box-sizing: border-box; margin: 0; }
@@ -13,7 +21,7 @@
 html { height: 100%; -webkit-text-size-adjust: 100%; }
 body {
   height: 100%; overflow: hidden; background: var(--bg); color: var(--fg);
-  font: 400 1rem/1.5 'Hanken Grotesk Variable', system-ui, sans-serif; -webkit-font-smoothing: antialiased; accent-color: var(--fg);
+  font: 400 1rem/1.5 'Hanken Grotesk Variable', 'Hanken Stand-in', system-ui, sans-serif; -webkit-font-smoothing: antialiased; accent-color: var(--fg);
 }
 ::selection { background: #ffcf4a; color: #14203f; }
 :focus-visible { outline: 3px solid var(--fg); outline-offset: 3px; }
@@ -45,21 +53,24 @@ h1 { font: 800 clamp(2rem, 5.3vw, 5.4rem)/.94 var(--display); font-stretch: 88%;
 .band span { font-size: 1rem; line-height: 1.35; max-width: 17rem; }
 body:not(.columns) .band { justify-content: flex-end; }
 body:not(.columns) .band > * { max-width: 48vw; }
-body:not([data-open='']) :is(#intro, .band) { opacity: 0; pointer-events: none; }
+body:not(.columns) .band { transition-delay: .16s; }   /* stacked titles slide past the text above them on their way back */
+body:not([data-open='']) :is(#intro, .band) { opacity: 0; pointer-events: none; transition-duration: .14s; transition-delay: 0s; }   /* the old text is gone before the new one comes */
 body:not([data-open='']) #intro { transform: translateY(-1.5rem); }
 
 /* header inside a set */
 #top { position: fixed; z-index: 5; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: center; padding: .7rem clamp(1rem, 2.6vw, 2.4rem); opacity: 0; visibility: hidden; transition: opacity .3s; pointer-events: none; }
-body:not([data-open='']) #top { opacity: 1; visibility: visible; }
+body:not([data-open='']) #top { opacity: 1; visibility: visible; transition-delay: .15s; }
 #top a { pointer-events: auto; display: flex; align-items: center; gap: .5rem; min-height: 44px; font-weight: 600; text-decoration: none; }
 #top a:hover span, #top a[aria-current] span { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: .35em; }
 #top nav { display: flex; gap: 1.3rem; }
 #top i { width: 1rem; height: 1rem; border-radius: 5px; background: var(--c); border: 2px solid var(--fg); }
 
 /* text beside the set */
-.panel { position: fixed; z-index: 3; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; animation: arrive .7s var(--ease) .12s backwards; }
+.panel { position: fixed; z-index: 3; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; animation: arrive .6s var(--ease) var(--late, .14s) backwards; }
+/* the further its band has to travel, the later the text comes, so that it never stands on somebody else's picture */
+body[data-open=arus] { --late: .18s; } body[data-open=robot] { --late: .24s; } body[data-open=ghostnet] { --late: .28s; }
 @keyframes arrive { from { opacity: 0; transform: translateY(1.6rem); } }
-.columns .panel { left: 0; top: 64px; bottom: 0; width: clamp(21rem, 31vw, 27.5rem); padding: .6rem clamp(1rem, 1vw, 1rem) 1.6rem clamp(1rem, 2.6vw, 2.4rem); }
+.columns .panel { left: 0; top: 64px; bottom: 0; width: var(--wide, clamp(21rem, 31vw, 27.5rem)); padding: .6rem clamp(1rem, 1vw, 1rem) 1.6rem clamp(1rem, 2.6vw, 2.4rem); }
 body:not(.columns) .panel { left: 0; right: 0; bottom: 0; height: 47%; padding: .3rem 1.1rem calc(1.4rem + env(safe-area-inset-bottom)); }
 .panel > * + * { margin-top: .95rem; }
 .panel h2, dialog h2 { font: 800 clamp(1.9rem, 3vw, 2.9rem)/.98 var(--display); font-stretch: 100%; letter-spacing: -.02em; text-wrap: balance; }
@@ -106,10 +117,10 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 
 #pip { position: relative; aspect-ratio: 16 / 10; border: 2px solid var(--fg); overflow: hidden; }
 .box { position: absolute; border: 2px solid var(--c); }
-.box span { position: absolute; left: -2px; bottom: 100%; background: var(--c); color: #0a201a; font: 700 .75rem/1.35 'Hanken Grotesk Variable', sans-serif; padding: 0 .35em; white-space: nowrap; }
+.box span { position: absolute; left: -2px; bottom: 100%; translate: var(--x, 0); background: var(--c); color: #0a201a; font: 700 .75rem/1.35 'Hanken Grotesk Variable', sans-serif; padding: 0 .35em; white-space: nowrap; }
 .box.low span { bottom: auto; top: 0; }
 .box { z-index: 1; } .box.quiet { border-width: 1px; z-index: 0; } .box.quiet span { left: -1px; font-weight: 600; }
-.box.lost { border-style: dashed; } .box span:empty { display: none; }
+.box.lost { border-style: dashed; } .box span:empty { display: none; } .box.mute span { visibility: hidden; }
 #seen { list-style: none; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .1rem .8rem; font-size: .92rem; font-variant-numeric: tabular-nums; }
 #seen li { display: flex; align-items: baseline; gap: .4rem; }
 #seen li::before { content: ''; flex: none; width: .7rem; height: .7rem; border-radius: 3px; background: var(--c); }
@@ -122,7 +133,7 @@ input[type=range]::-moz-range-thumb { width: 22px; height: 22px; border-radius: 
 .bubble::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 14px; margin-left: -7px; background: inherit; rotate: 45deg; border-radius: 2px; }
 .tag { font: 700 .92rem/1.2 'Hanken Grotesk Variable', sans-serif; color: #fff; background: #14203f; border: 0; border-radius: 8px; padding: .5rem .7rem; cursor: pointer; }
 .tag:hover, .tag[aria-pressed=true] { background: #ffcf4a; color: #14203f; }
-.note { font-weight: 700; color: #3b0b25; pointer-events: none; max-width: 80vw; text-align: center; }
+.note { font-weight: 700; color: #3b0b25; text-shadow: 0 0 3px #f7b9c6, 0 0 8px #f7b9c6, 0 0 14px #f7b9c6; pointer-events: none; max-width: 80vw; text-align: center; }   /* a light glow, because lines of the building pass behind */
 
 dialog { margin: auto; width: min(38rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: clamp(1.3rem, 4vw, 2.4rem); border: 0; border-radius: 14px; background: #ffcf4a; color: #14203f; overscroll-behavior: contain; color-scheme: light; }
 dialog::backdrop { background: rgb(10 16 36 / .55); }
@@ -142,16 +153,26 @@ dialog :focus-visible { outline-color: #14203f; }
 
 @media (max-width: 1100px) { #top nav { gap: .2rem; } #top nav a { min-width: 40px; justify-content: center; } #top nav span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; } #top nav i { width: 1.3rem; height: 1.3rem; border-radius: 7px; } #top nav a[aria-current] i { box-shadow: inset 0 0 0 3px var(--fg); } }
 @media (max-width: 759px) { #intro { max-width: 100%; } h1 { font-size: clamp(2rem, 10vw, 3.2rem); } #intro p { font-size: 1rem; margin-top: .5rem; } .links { margin-top: .3rem; } .band { padding: .8rem 1.1rem; } .band span { font-size: .92rem; } .bubble { font-size: .9rem; } .tag { font-size: .8rem; padding: .4rem .5rem; } }
+/* a phone held sideways: the text lies across two bands, so that the drone below it can be seen */
+@media (max-height: 519px) {
+  .columns #intro p, .columns .links { max-width: 48vw; } .columns #intro p { margin-top: .4rem; } .columns .links { margin-top: .1rem; } .columns .band span { line-height: 1.25; }
+  .bubble { max-width: min(23rem, calc(100vw - var(--wide, 21rem) - 1.5rem)); font-size: .78rem; line-height: 1.3; padding: .4rem .7rem; } .tag { font-size: .72rem; padding: .35rem .45rem; }
+  @media (max-width: 759px) { .columns { --wide: 19rem; --fade: 5rem; } .tag { max-width: 4.7rem; font-size: .68rem; line-height: 1.1; } .columns #intro p { max-width: 54vw; font-size: .92rem; } .columns .links { font-size: .92rem; } .columns h1 { font-size: 2.6rem; } }
+}
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
 /* the sets reach behind the text, so every text keeps some of its own colour as ground */
 .band:nth-child(1) { --set: 27 79 209; --n: 0; } .band:nth-child(2) { --set: 199 49 26; --n: 1; } .band:nth-child(3) { --set: 11 106 80; --n: 2; } .band:nth-child(4) { --set: 244 164 182; --n: 3; }
 /* where the bands are until the script starts to move them */
 .columns .band { width: 25%; height: 100%; transform: translateX(calc(var(--n) * 100%)); }
-body:not(.columns, .flat) .band { width: 100%; height: 19.67%; transform: translateY(calc((var(--n) + 1.085) * 100%)); }
-body:not(.columns, .flat) .band:nth-child(1) { height: 41%; transform: none; }
+body:not(.columns, .flat) .band { width: 100%; height: calc((100% - var(--first, 41vh)) / 3 + 1px); transform: translateY(calc(var(--first, 41vh) + (var(--n) - 1) * (100% - 1px))); }
+body:not(.columns, .flat) .band:nth-child(1) { height: calc(var(--first, 41vh) + 1px); transform: none; }
 .columns .band { background: linear-gradient(0deg, rgb(var(--set)) 40px, rgb(var(--set) / .82) 110px, rgb(var(--set) / 0) 240px), linear-gradient(180deg, rgb(var(--set) / .8) 70px, rgb(var(--set) / .55) 125px, rgb(var(--set) / 0) 230px); }
 .columns .band:nth-child(1) { background: linear-gradient(0deg, rgb(var(--set)) 40px, rgb(var(--set) / .82) 110px, rgb(var(--set) / 0) 240px), linear-gradient(180deg, rgb(var(--set) / .9) 130px, rgb(var(--set) / .72) 220px, rgb(var(--set) / 0) 330px); }
+@media (max-height: 519px) {
+  .columns .band { --foot: linear-gradient(0deg, rgb(var(--set)) 45px, rgb(var(--set) / .84) 100px, rgb(var(--set) / 0) 150px); background: var(--foot), linear-gradient(180deg, rgb(var(--set) / .8) 55px, rgb(var(--set) / 0) 115px); }
+  .columns .band:nth-child(-n + 2) { background: var(--foot), linear-gradient(180deg, rgb(var(--set) / .95) 140px, rgb(var(--set) / 0) 185px); }
+}
 body:not(.columns) .band { background: linear-gradient(90deg, rgb(var(--set)) 36%, rgb(var(--set) / .88) 50%, rgb(var(--set) / 0) 72%); }
 body:not(.columns) .band:nth-child(1) { background: linear-gradient(180deg, rgb(var(--set)) 38%, rgb(var(--set) / 0) 62%), linear-gradient(90deg, rgb(var(--set)) 36%, rgb(var(--set) / .88) 50%, rgb(var(--set) / 0) 72%); }
 /* until a set is ready, its colour stands in for it */
@@ -160,12 +181,12 @@ body:not(.columns) .band:nth-child(1) { background: linear-gradient(180deg, rgb(
 .flat #bands .band { background: rgb(var(--set)); }
 .flat .band::before { content: none; }
 /* the same behind the menu of an open project */
-body::before { content: ''; position: fixed; inset: 0 0 auto; height: 6.5rem; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .45s; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 86%, transparent) 2.6rem, color-mix(in srgb, var(--bg) 0%, transparent)); }
-body::after { content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .45s; }
-body:not([data-open=''])::before, body:not([data-open=''])::after { opacity: 1; }
-body.columns::after { right: auto; width: calc(clamp(21rem, 31vw, 27.5rem) + var(--fade, 9rem)); background: linear-gradient(90deg, var(--bg) calc(100% - 4rem - var(--fade, 9rem)), color-mix(in srgb, var(--bg) 72%, transparent) calc(100% - var(--fade, 9rem)), color-mix(in srgb, var(--bg) 0%, transparent)); }
-body[data-open=ghostnet] { --fade: 2.5rem; }   /* the picture starts right next to the text there */
-body:not(.columns)::after { background: linear-gradient(0deg, var(--bg) 47%, color-mix(in srgb, var(--bg) 0%, transparent) calc(47% + 3rem)); }
+body::before { content: ''; position: fixed; inset: 0 0 auto; height: 6.5rem; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .3s; background: linear-gradient(180deg, color-mix(in srgb, var(--ground) 86%, transparent) 2.6rem, color-mix(in srgb, var(--ground) 0%, transparent)); }
+body::after { content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .3s; }
+body:not([data-open=''])::before, body:not([data-open=''])::after { opacity: 1; transition-duration: .2s; }   /* there before the text is */
+body.columns::after { right: auto; width: calc(var(--wide, clamp(21rem, 31vw, 27.5rem)) + var(--fade, 9rem)); background: linear-gradient(90deg, var(--ground) calc(100% - 4rem - var(--fade, 9rem)), color-mix(in srgb, var(--ground) 72%, transparent) calc(100% - var(--fade, 9rem)), color-mix(in srgb, var(--ground) 0%, transparent)); }
+body[data-ground=ghostnet] { --fade: 2.5rem; }   /* the picture starts right next to the text there */
+body:not(.columns)::after { background: linear-gradient(0deg, var(--ground) 47%, color-mix(in srgb, var(--ground) 0%, transparent) calc(47% + 3rem)); }
 /* what the robot sees is drawn on the canvas, so there is a window in this ground where its camera picture goes */
 body[data-open=robot]::after { mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--eye, 0 0 / 0 0) no-repeat; }
 body.flat::before, body.flat::after { content: none; }
