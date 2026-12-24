@@ -3,7 +3,7 @@ import '@fontsource-variable/anybody/standard-italic.css';
 import '@fontsource-variable/hanken-grotesk/index.css';
 import './style.css';
 import * as THREE from 'three';
-import { $, $$, clamp, damp, lerp, pins, reduced, setEnvironment, type Shot, smooth, v3, type World } from './kit';
+import { $, $$, clamp, clock, damp, FAR, lerp, NEAR, pins, reduced, setEnvironment, type Shot, smooth, v3, type World } from './kit';
 import { createStage, type Quality } from './stage';
 import { arusWorld } from './worlds/arus';
 import { droneWorld } from './worlds/drone';
@@ -50,22 +50,30 @@ bands.forEach((b, i) => {
 let renderer: THREE.WebGLRenderer | null = null;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-} catch { document.body.classList.add('flat'); }
+} catch { document.body.classList.add('flat'); document.body.classList.remove('columns'); document.body.style.removeProperty('--wd'); }
 
-if (renderer) start(renderer); else route(true);
+/** Let the page paint and answer clicks between two slow steps. A hidden tab does not paint, so do not wait for it. */
+const breathe = () => new Promise<void>(go => { const wait = setTimeout(go, 80); requestAnimationFrame(() => { clearTimeout(wait); setTimeout(go); }); });
 
-function start(gl: THREE.WebGLRenderer) {
+route(true);
+if (renderer) void start(renderer);
+
+async function start(gl: THREE.WebGLRenderer) {
+  await breathe();
   gl.shadowMap.enabled = true;
-  gl.shadowMap.type = THREE.PCFShadowMap;
+  gl.shadowMap.type = THREE.BasicShadowMap;   // plain depth: stage.ts does its own soft shadows with it
   gl.toneMapping = THREE.NeutralToneMapping;
   gl.toneMappingExposure = 1;
   gl.autoClear = false;
   setEnvironment(gl);
   const stage = createStage(gl);
-  worlds = [droneWorld(), arusWorld(), robotWorld(), ghostWorld()];
+  const made: World[] = [];
+  for (const make of [droneWorld, arusWorld, robotWorld, ghostWorld]) { await breathe(); made.push(make()); }
+  await breathe(); worlds = made;
 
-  const cams = worlds.map(() => new THREE.PerspectiveCamera(30, 1, 0.1, 80));
-  const shots: Shot[] = worlds.map(w => ({ ...w.home, target: w.home.target.clone() }));
+  const cams = worlds.map(() => new THREE.PerspectiveCamera(30, 1, NEAR, FAR));
+  const CLEAR = 1.6, SHARP = 4;
+  const shots = worlds.map(w => ({ clear: CLEAR, sharp: SHARP, ...w.home, target: w.home.target.clone() }) as Required<Shot>), dists = [1, 1, 1, 1];
   const orbit = worlds.map(() => ({ az: 0, el: 0, zoom: 1, azT: 0, elT: 0, zoomT: 1 }));
   const weight = [1, 1, 1, 1], focus = [0, 0, 0, 0];
   const rects = worlds.map(() => ({ x: 0, y: 0, w: 0, h: 0 }));
@@ -76,13 +84,14 @@ function start(gl: THREE.WebGLRenderer) {
   // resolution follows what the machine can keep up with
   const best = Math.min(devicePixelRatio, 2), touch = matchMedia('(pointer: coarse)').matches;
   const levels: Quality[] = [
-    { ratio: best, samples: 4, mirror: true, ao: true },
-    { ratio: Math.min(best, 1.5), samples: 4, mirror: true, ao: false },
-    { ratio: Math.min(best, 1.25), samples: 2, mirror: false, ao: false },
-    { ratio: Math.min(best, 1), samples: 0, mirror: false, ao: false },
-    { ratio: 0.75, samples: 0, mirror: false, ao: false },
+    { ratio: Math.max(best, 1.4), samples: 2, mirror: true, ao: true, soft: true, lens: true },   // ordinary screens get more pixels than they have, for finer detail
+    { ratio: Math.min(Math.max(best, 1.2), 1.5), samples: 4, mirror: true, ao: true, soft: true, lens: true },
+    { ratio: Math.min(best, 1.5), samples: 4, mirror: true, ao: false, soft: true, lens: false },
+    { ratio: Math.min(best, 1.25), samples: 2, mirror: false, ao: false, soft: false, lens: false },
+    { ratio: Math.min(best, 1), samples: 0, mirror: false, ao: false, soft: false, lens: false },
+    { ratio: 0.75, samples: 0, mirror: false, ao: false, soft: false, lens: false },
   ];
-  let level = touch ? 1 : 0, slow = 0, frames = 0;
+  let level = touch ? 2 : 0, slow = 0, frames = 0, strikes = 0;
   let W = 0, H = 0, columns = true, introH = 0;
   function resize() {
     W = innerWidth; H = innerHeight; columns = W >= 760 && W > H * 0.95;
@@ -145,7 +154,7 @@ function start(gl: THREE.WebGLRenderer) {
   /** The part of a band that is free of text, as distances from its edges. */
   function free(i: number, f: number) {
     const r = rects[i];
-    const home = columns ? { l: 0, r: 0, t: introH * 0.8, b: 120 } : { l: W * 0.4, r: 0, t: i === 0 ? introH - 24 : 8, b: 8 };
+    const home = columns ? { l: 0, r: 0, t: introH * 0.8, b: 170 } : { l: W * 0.4, r: 0, t: i === 0 ? introH - 24 : 8, b: 8 };
     if (f < 0.001) return home;
     const p = panels[i].hidden ? null : panels[i].getBoundingClientRect();
     const o = columns ? { l: p?.right ?? 440, r: 16, t: 72, b: 16 } : { l: 0, r: 0, t: i === 0 ? 148 : 64, b: p ? H - p.top : H * 0.46 };   // the drone needs room for its speech bubble
@@ -157,14 +166,14 @@ function start(gl: THREE.WebGLRenderer) {
     const a = w.home, b = w.view(), d = snap ? 1 : damp(7, dt);
     s.target.lerp(v3().copy(a.target).lerp(b.target, k), d);
     s.az += wrap(a.az + wrap(b.az - a.az) * k - s.az) * d;
-    for (const key of ['el', 'hw', 'hh'] as const) s[key] = lerp(s[key], lerp(a[key], b[key], k), d);
+    for (const key of ['el', 'hw', 'hh', 'clear', 'sharp'] as const) { const rest = key === 'clear' ? CLEAR : key === 'sharp' ? SHARP : 0; s[key] = lerp(s[key], lerp(a[key] ?? rest, b[key] ?? rest, k), d); }
     if (i !== open) { o.azT = o.elT = 0; o.zoomT = 1; }
     const el = clamp(s.el + o.elT, 0.03, 1.52); o.elT = el - s.el;
     const q = damp(10, dt); o.az = lerp(o.az, o.azT, q); o.el = lerp(o.el, o.elT, q); o.zoom = lerp(o.zoom, o.zoomT, q);
     const m = free(i, f), fw = Math.max(r.w - m.l - m.r, 40), fh = Math.max(r.h - m.t - m.b, 40);
     const tan = Math.tan(THREE.MathUtils.degToRad(c.fov / 2));
     const dist = Math.max((s.hh / tan) * (r.h / fh), (s.hw / (tan * (r.w / r.h))) * (r.w / fw)) * o.zoom;
-    const az = s.az + o.az, e = clamp(s.el + o.el, 0.03, 1.52);
+    const az = s.az + o.az, e = clamp(s.el + o.el, 0.03, 1.52); dists[i] = dist;
     c.position.set(Math.sin(az) * Math.cos(e), Math.sin(e), Math.cos(az) * Math.cos(e)).multiplyScalar(dist).add(s.target);
     c.position.y = Math.max(c.position.y, 0.12);
     c.lookAt(s.target);
@@ -175,10 +184,13 @@ function start(gl: THREE.WebGLRenderer) {
 
   // ---------------------------------------------------------------- loop
   const p3 = v3();
-  let last = performance.now(), t = 0;
+  let last = performance.now(), t = 0, live = false;
   function tick(now: number, snap = false) {
-    const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; t += dt;
-    if (!snap && raw < 0.25) { frames++; if (raw > 0.024) slow++; if (frames >= 90) { if (slow > 50 && level < levels.length - 1) { level++; resize(); } frames = slow = 0; } }
+    const raw = (now - last) / 1000, dt = clamp(raw, 0.001, 0.05); last = now; t += dt; clock.value = reduced ? 0 : t;
+    if (live && !snap && raw < 0.25) {   // many late frames: step down now. Some, twice in a row: step down too
+      frames++; if (raw > 0.021) slow++;
+      if (frames >= 90) { strikes = slow > 14 ? strikes + (slow > 45 ? 2 : 1) : 0; if (strikes > 1 && level < levels.length - 1) { level++; strikes = 0; resize(); } frames = slow = 0; }
+    }
 
     const k = snap || reduced ? 1 : damp(5.5, dt);
     let sum = 0;
@@ -198,6 +210,7 @@ function start(gl: THREE.WebGLRenderer) {
       st.setProperty('--wd', String(clamp(columns ? 62 + (r.w - 190) * 0.21 : 90, 50, 150)));
     }
 
+    if (!live) return;   // the page can be read and used while the sets are still being prepared
     stage.begin();
     for (let i = 0; i < 4; i++) {
       const r = rects[i];
@@ -207,7 +220,7 @@ function start(gl: THREE.WebGLRenderer) {
       pointer[i].lerp(ndc, damp(8, dt));
       worlds[i].update({ t, dt, focus: focus[i], open: i === open, pointer: pointer[i], hovering: inside, ray });
       frameCamera(i, dt, snap);
-      stage.draw(worlds[i].scene, cams[i], r);
+      stage.draw(worlds[i].scene, cams[i], r, { dist: dists[i], clear: shots[i].clear, sharp: shots[i].sharp });
     }
     stage.finish();
     if (open >= 0 && focus[open] > 0.9) worlds[open].overlay?.(gl, H);
@@ -230,9 +243,17 @@ function start(gl: THREE.WebGLRenderer) {
     gl.setRenderTarget(null); void gl.compileAsync(w.scene, cams[i]);
     gl.setRenderTarget(now);
   }));
-  route(true);
-  tick(performance.now(), true); tick(performance.now(), true);
-  document.body.classList.add('ready');
+  worlds[open]?.enter?.();
+  tick(performance.now(), true);
   gl.setAnimationLoop(n => tick(n));
-  if (import.meta.env.DEV) Object.assign(window, { stage: { gl, worlds, quality(n: number) { level = n; resize(); }, skip(s: number) { for (let i = 0; i < s * 60; i++) tick(last + 1000 / 60); } } });   // for screenshots and timing
+  // the first picture needs all shaders. Compiled side by side they take a fraction of the time
+  gl.setRenderTarget(probe);
+  const shaders = worlds.map((w, i) => gl.compileAsync(w.scene, cams[i]));
+  gl.setRenderTarget(null);
+  void Promise.all(shaders).then(() => {
+    live = true;
+    tick(performance.now(), true); tick(performance.now(), true);
+    document.body.classList.add('ready');
+  });
+  if (import.meta.env.DEV) Object.assign(window, { stage: { gl, worlds, cams, levels, quality(n: number) { level = n; resize(); }, skip(s: number) { for (let i = 0; i < s * 60; i++) tick(last + 1000 / 60); } } });   // for screenshots and timing
 }

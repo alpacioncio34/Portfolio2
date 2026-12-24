@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { $, $$, bake, box, canvasTexture, carbon, choose, clamp, coat, cyl, damp, floorPoint, type Frame, ground, lamp, lerp, loft, mat, mesh, paint, reduced, rod, studio, textured, skin, v3, type V3, type World } from '../kit';
-import { surface } from '../surfaces';
+import { CIRCUIT, circuit } from '../places/circuit';
+import { sheet, surface } from '../surfaces';
 
 const SET = '#c7311a', WHITE = '#f8f4ec', INK = '#1c1a22', BLUE = '#1f62e0', YELLOW = '#ffc91f';
 
@@ -28,11 +29,24 @@ function buildCar() {
   white.side = THREE.DoubleSide;
 
   // monocoque: nose, cockpit shoulders, engine cover
-  g.add(mesh(loft([
+  const hull = [
     { x: 1.5, y: 0.2, w: 0.1, h: 0.08, p: 2 }, { x: 1.48, y: 0.2, w: 0.15, h: 0.11, p: 2.1 }, { x: 1.44, y: 0.2, w: 0.2, h: 0.14, p: 2.2 }, { x: 1.32, y: 0.215, w: 0.25, h: 0.18, p: 2.4 }, { x: 1.2, y: 0.23, w: 0.3, h: 0.22, p: 2.6 },
     { x: 1.0, y: 0.255, w: 0.35, h: 0.28, p: 2.8 }, { x: 0.8, y: 0.28, w: 0.4, h: 0.34 }, { x: 0.45, y: 0.31, w: 0.52, h: 0.42 }, { x: 0.1, y: 0.32, w: 0.6, h: 0.44 },
     { x: -0.3, y: 0.33, w: 0.58, h: 0.46 }, { x: -0.62, y: 0.34, w: 0.44, h: 0.42 }, { x: -0.95, y: 0.34, w: 0.28, h: 0.3 },
-  ], 72), white));
+  ];
+  g.add(mesh(loft(hull, 72), white));
+  // gaps between the panels, with quarter-turn fasteners beside them. They follow the facets of the hull exactly
+  const skinAt = (x: number, a: number, off: number) => {
+    const i = Math.max(1, hull.findIndex(h => h.x <= x)), on = (h: typeof hull[number]) => { const e = 2 / (h.p ?? 3), c = Math.cos(a), n = Math.sin(a); return v3(0, h.y + Math.sign(n) * Math.abs(n) ** e * h.h / 2, Math.sign(c) * Math.abs(c) ** e * h.w / 2); };
+    const A = hull[i - 1], B = hull[i], p = on(A).lerp(on(B), (A.x - x) / (A.x - B.x)), n = v3(0, p.y - (A.y + B.y) / 2, p.z).normalize(); return { p: p.addScaledVector(n, off).setX(x), n };
+  };
+  const gap = mat('#6d655e', { roughness: 0.8 }), stud = mat('#bdb6ac', { roughness: 0.35, metalness: 0.2 });
+  for (const x of [1.06, 0.62, -0.34, -0.7]) {
+    const pos: number[] = [], nor: number[] = [], idx: number[] = [];
+    for (let i = 0; i <= 72; i++) for (const e of [-1, 1]) { const { p, n } = skinAt(x + e * 0.0028, i / 72 * Math.PI * 2, 0.0014); pos.push(p.x, p.y, p.z); nor.push(n.x, n.y, n.z); if (i < 72 && e > 0) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+    gap.side = THREE.DoubleSide; g.add(mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)).setIndex(idx), gap, 0, 0, 0, false));
+    for (const a of [0.5, 0.95, 2.19, 2.64]) { const { p, n } = skinAt(x + 0.032, a, 0.001), o = mesh(cyl(0.0075, 0.0075, 0.003, 14), stud, p.x, p.y, p.z, false); o.quaternion.setFromUnitVectors(v3(0, 1, 0), n); g.add(o); }
+  }
   // cockpit: carbon rim, dark tub, headrest and wheel
   const oval = (sx: number, sy: number, sz: number, m: THREE.Material, x: number, y: number) => { const o = mesh(new THREE.SphereGeometry(0.2, 48, 28), m, x, y, 0); o.scale.set(sx, sy, sz); g.add(o); };
   oval(1.62, 0.36, 1.05, fibre, 0.12, 0.488); oval(1.42, 0.42, 0.88, dark, 0.12, 0.494);
@@ -44,6 +58,21 @@ function buildCar() {
   // floor, diffuser and accumulator box
   g.add(mesh(box(1.5, 0.022, 0.96, 0.01), weave, -0.05, 0.085, 0), mesh(box(0.34, 0.24, 0.42, 0.03), ink, -0.86, 0.26, 0));
   for (let i = 0; i < 5; i++) g.add(mesh(box(0.34, 0.1, 0.012, 0.005), weave, -0.92, 0.13, -0.36 + i * 0.18));
+  // what the rules of the competition ask for: a jacking bar and high-voltage cables in orange, a warning sign, stop buttons, a light that says if there is voltage
+  const orange = coat('#ff6a13', { roughness: 0.4 }), warn = canvasTexture(256, 256, c => {
+    c.clearRect(0, 0, 256, 256); c.lineJoin = 'round'; c.fillStyle = '#ffd21f'; c.strokeStyle = '#17120a'; c.lineWidth = 20; c.beginPath(); c.moveTo(128, 26); c.lineTo(238, 220); c.lineTo(18, 220); c.closePath(); c.fill(); c.stroke();
+    c.fillStyle = '#17120a'; c.beginPath(); for (const [x, y] of [[146, 74], [96, 150], [126, 150], [108, 204], [166, 124], [134, 124]]) c.lineTo(x, y); c.fill();
+  });
+  const sticker = coat('#ffffff', { map: warn.tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+  g.add(rod(v3(-1.13, 0.125, -0.17), v3(-1.13, 0.125, 0.17), 0.014, orange)); for (const s of [-1, 1]) g.add(rod(v3(-1.02, 0.17, s * 0.13), v3(-1.13, 0.125, s * 0.13), 0.009, metal));
+  g.add(mesh(box(0.35, 0.012, 0.43, 0.004), dark, -0.86, 0.335, 0)); for (const y of [0.17, 0.35]) for (const z of [-0.18, -0.06, 0.06, 0.18]) { const b = mesh(cyl(0.008, 0.008, 0.008, 6), metal, -1.033, y, z, false); b.rotation.z = Math.PI / 2; g.add(b); }
+  for (const s of [-1, 1]) { const o = mesh(new THREE.PlaneGeometry(0.085, 0.085), sticker, -1.0325, 0.265, s * 0.145, false); o.rotation.y = -Math.PI / 2; g.add(o); }
+  for (const s of [-1, 1]) for (const k of [0, 1]) g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([v3(-0.98, 0.37, s * (0.05 + k * 0.035)), v3(-0.96, 0.43, s * (0.07 + k * 0.035)), v3(-0.84, 0.44, s * (0.13 + k * 0.03)), v3(-0.72, 0.36, s * (0.2 + k * 0.02))]), 20, 0.0095, 8), orange));
+  const tsal = mesh(new THREE.CapsuleGeometry(0.014, 0.02, 4, 12), lamp('#3dff8a', 2.6), -0.098, 0.715, 0.07, false); g.add(tsal);
+  for (const s of [-1, 1]) { const base = mesh(cyl(0.032, 0.034, 0.014, 28), coat('#ffd21f'), -0.21, 0.5, s * 0.232), knob = mesh(new THREE.SphereGeometry(0.022, 20, 12), coat('#e01208'), -0.21, 0.508, s * 0.25); for (const o of [base, knob]) o.rotation.x = s * 1.05; knob.scale.y = 0.62; g.add(base, knob); }
+  // seat belts, air-speed tube, satellite antenna, fences on the front wing
+  for (const s of [-1, 1]) { const b = mesh(box(0.2, 0.006, 0.03, 0.002), red, 0.0, 0.535, s * 0.05); b.rotation.z = -0.5; g.add(b); for (const z of [0.22, 0.42]) g.add(plate([[1.5, 0.06], [1.5, 0.1], [1.36, 0.14], [1.32, 0.06]], 0.006, weave, s * z)); }
+  g.add(rod(v3(1.3, 0.3, 0.05), v3(1.31, 0.385, 0.05), 0.005, metal), rod(v3(1.29, 0.385, 0.05), v3(1.4, 0.385, 0.05), 0.005, metal), mesh(new THREE.SphereGeometry(0.036, 24, 12, 0, 6.2832, 0, 1.5708), white, -0.55, 0.552, 0));
 
   const label = canvasTexture(1024, 320, c => {
     c.setTransform(2, 0, 0, 2, 0, 0);
@@ -53,6 +82,10 @@ function buildCar() {
   });
   document.fonts.load('italic 900 128px "Anybody Variable"').then(label.redraw).catch(() => {});
   const decal = coat('#ffffff', { map: label.tex, transparent: true, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
+  // the name again on the back of the rear wing, following its curve
+  { const o = new THREE.PlaneGeometry(0.4, 0.105, 1, 10), q = o.attributes.position, back = v3(-Math.sin(0.95), -Math.cos(0.95)), up = v3(-Math.cos(0.95), Math.sin(0.95));
+    for (let i = 0; i < q.count; i++) { const v = q.getY(i), a = (0.09 + 0.055) * Math.sin((v / 0.13 + 0.5) * Math.PI) * 0.13 + 0.002, w = v3(-1.17, 0.88, q.getX(i)).addScaledVector(up, v).addScaledVector(back, a); q.setXYZ(i, w.x, w.y, w.z); }
+    o.computeVertexNormals(); g.add(mesh(o, decal, 0, 0, 0, false)); }
   for (const s of [-1, 1]) {
     // sidepod with intake, radiator fins and the team name
     g.add(mesh(loft([{ x: 0.36, y: 0.25, w: 0.2, h: 0.24, p: 4 }, { x: 0.28, y: 0.25, w: 0.24, h: 0.28, p: 5 }, { x: -0.25, y: 0.25, w: 0.26, h: 0.28, p: 5 }, { x: -0.6, y: 0.23, w: 0.1, h: 0.18 }], 72).translate(0, 0, s * 0.4), red));
@@ -112,7 +145,7 @@ function buildCar() {
     for (let i = 0; i < 6; i++) { const c = mesh(new THREE.TorusGeometry(0.03, 0.0065, 8, 20), red, x - 0.05 - i * 0.026, 0.433 + i * 0.002, s * (0.163 - i * 0.006)); c.rotation.y = Math.PI / 2; g.add(c); }
     if (x < 0) g.add(rod(v3(x, 0.24, s * 0.1), v3(x, 0.235, s * 0.56), 0.018, metal));
   }
-  bake(g, [lidar, status, brake, ...wheels.map(w => w.steer)]);
+  bake(g, [lidar, status, brake, tsal, ...wheels.map(w => w.steer)]);
   g.scale.setScalar(0.54);
   return { g, wheels, lidar, status, brake };
 }
@@ -121,7 +154,7 @@ interface State { x: number; z: number; yaw: number; speed: number; steer: numbe
 const HALF = 0.78, HZ = 30, MAX = HZ * 20;
 
 export function arusWorld(): World {
-  const { scene, key } = studio(SET, { shadow: 0.42, reach: 7, mirror: 0.4 });
+  const { scene, key, tone } = studio(SET, CIRCUIT), place = circuit(scene, tone);
   const car = buildCar();
   scene.add(car.g);
 
@@ -149,8 +182,29 @@ export function arusWorld(): World {
   const stone = surface('tarmac');
   const road = ground(new THREE.Mesh(new THREE.BufferGeometry(), mat('#ffffff', { map: stone.wear, normalMap: stone.normal, roughnessMap: stone.rough, roughness: 0.95, vertexColors: true, side: THREE.DoubleSide })));
   road.receiveShadow = true; road.position.y = 0.0015; scene.add(road);
+  // what a season leaves on a track: rubber, repairs, sealed cracks, worn paint. `lane` is how far across (0..1) and how far along (metres)
+  (road.material as THREE.MeshStandardMaterial).onBeforeCompile = s => {
+    s.uniforms.sheet = { value: sheet() };
+    s.vertexShader = `attribute vec2 lane; varying vec2 vLane, vSpot;\n${s.vertexShader}`.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLane = lane; vSpot = position.xz;');
+    s.fragmentShader = `varying vec2 vLane, vSpot; uniform sampler2D sheet;\n${s.fragmentShader}`.replace('#include <color_fragment>', `#include <color_fragment>
+      float u = vLane.x, l = vLane.y, inside = smoothstep(.054, .062, u) * smoothstep(.946, .938, u);
+      vec4 streak = texture2D(sheet, vec2(l * .09, u * 1.4)), big = texture2D(sheet, vSpot / 11.), old = texture2D(sheet, vSpot / 1.9 + .3);
+      vec2 cell = vec2(floor(l / 1.9), 0.); float lot = fract(sin(cell.x * 127.1) * 43758.5453), lot2 = fract(lot * 57.3);
+      vec2 fix = abs(vec2(u * 2. - mix(.55, 1.45, lot2), mod(l, 1.9) - .95)) - vec2(.18 + .14 * lot2, .3 + .4 * fract(lot * 13.7)); float patch_ = max(fix.x, fix.y);
+      float mend = step(.6, lot) * inside; diffuseColor.rgb *= mix(1., .74, mend * smoothstep(.008, -.008, patch_)); diffuseColor.rgb *= mix(1., .42, mend * smoothstep(.02, .01, abs(patch_)));
+      // cracks filled with bitumen: one along the seam between two strips of tarmac, and some across it
+      float pixel = fwidth(l) + fwidth(u) * 2., bay = floor(l / 1.37), odd = fract(sin(bay * 91.7) * 43758.5453);
+      float seam = abs((u - .5) * 2. + (texture2D(sheet, vec2(l * .035, .4)).r - .5) * .34), split = abs(mod(l, 1.37) - .68 + (texture2D(sheet, vec2(u * .21, odd)).r - .5) * .9);
+      float crack = smoothstep(.011 + pixel, .005, seam) * smoothstep(.4, .5, big.r) + smoothstep(.01 + pixel, .004, split) * step(.62, odd) * smoothstep(odd - .5, odd - .44, u) * smoothstep(odd + .24, odd + .18, u);
+      diffuseColor.rgb *= 1. - .62 * min(crack, 1.) * inside * smoothstep(.05, .012, pixel);
+      float rut = abs(abs(u - .5) - .16), laid = smoothstep(.075, .015, rut) * (.3 + .8 * streak.r) + smoothstep(.62, .8, streak.r) * .4; diffuseColor.rgb *= 1. - .5 * min(laid, 1.) * inside;
+      diffuseColor.rgb *= .84 + .34 * big.r;
+      float paintwork = 1. - inside; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.1, .085, .08), paintwork * smoothstep(.62, .85, old.r * .6 + old.g * .5) * .6 * step(.3, diffuseColor.r));
+      vec2 sq = vec2(l / .1, (u - .06) / .88 * 18.); float chess = mod(floor(sq.x) + floor(sq.y), 2.), start = step(0., l) * step(l, .3) * inside;
+      diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.03), vec3(.62, .58, .55), chess) * (.72 + .5 * old.g), start * .94);`);
+  };
   // across the road: shoulder, white line, tarmac that darkens where cars drive, white line, shoulder
-  const EDGE = [0.1, 0.09, 0.088], LINE = [1.7, 1.62, 1.54], TAR = [0.085, 0.077, 0.076], RUBBER = [0.04, 0.036, 0.037];
+  const EDGE = [0.1, 0.09, 0.088], LINE = [1.02, 0.97, 0.92], TAR = [0.085, 0.077, 0.076], RUBBER = [0.04, 0.036, 0.037];
   const ACROSS: [number, number[]][] = [[0, EDGE], [0.035, EDGE], [0.035, LINE], [0.055, LINE], [0.055, TAR], [0.3, TAR], [0.42, RUBBER], [0.58, RUBBER], [0.7, TAR], [0.945, TAR], [0.945, LINE], [0.965, LINE], [0.965, EDGE], [1, EDGE]];
   const S = 320;
   let path: V3[] = [];
@@ -172,19 +226,23 @@ export function arusWorld(): World {
     // the painted road follows the cones
     const L = new THREE.CatmullRomCurve3(Array.from({ length: N }, (_, i) => cones[i * 2].p.clone()), true).getPoints(S);
     const R = new THREE.CatmullRomCurve3(Array.from({ length: N }, (_, i) => cones[i * 2 + 1].p.clone()), true).getPoints(S);
-    const pos: number[] = [], idx: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], C = ACROSS.length;
+    const pos: number[] = [], idx: number[] = [], uv: number[] = [], col: number[] = [], nor: number[] = [], lane: number[] = [], C = ACROSS.length, left: V3[] = [], right: V3[] = [];
+    let along = 0;
     L.forEach((l, i) => {
       const out = l.clone().sub(R[i]).setLength(0.22);
       const a = l.clone().add(out), b = R[i].clone().sub(out);
+      if (i) along += (a.distanceTo(left[i - 1]) + b.distanceTo(right[i - 1])) / 2;
+      left.push(a); right.push(b);
       ACROSS.forEach(([k, c], j) => {
         const x = lerp(a.x, b.x, k), z = lerp(a.z, b.z, k);
-        pos.push(x, 0, z); uv.push(x, z); col.push(...c); nor.push(0, 1, 0);
+        pos.push(x, 0, z); uv.push(x, z); lane.push(k, along); col.push(...c); nor.push(0, 1, 0);
         if (i < S && j < C - 1) { const n = i * C + j; idx.push(n, n + 1, n + C, n + 1, n + C + 1, n + C); }
       });
     });
     road.geometry.dispose();
     road.geometry = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3))
-      .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(idx);
+      .setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)).setAttribute('lane', new THREE.Float32BufferAttribute(lane, 2)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)).setIndex(idx);
+    place.follow(left.slice(0, -1), right.slice(0, -1));
   }
   function tightest(c: THREE.CatmullRomCurve3) {
     let min = 9;
@@ -274,13 +332,13 @@ export function arusWorld(): World {
   for (let i = 0; i < 240; i++) drive(1 / 60);
   camYaw.v = st.yaw;
 
-  const homeShot = { target: v3(), az: 0.75, el: 0.34, hw: 0.88, hh: 1.75 };
+  const homeShot = { target: v3(), az: 0.75, el: 0.17, hw: 0.88, hh: 1.75, clear: 1.7, sharp: 2 };
   return {
     id: 'arus', scene,
     home: homeShot,
     view: () => camera === 'chase'
-      ? { target: focusPoint, az: -camYaw.v - Math.PI / 2, el: 0.33, hw: 1.7, hh: 1.15 }
-      : camera === 'top' ? { target: v3(0, 0, -0.2), az: 0, el: 1.5, hw: 5.4, hh: 3.8 } : { target: v3(0, 0, 0), az: 0.38, el: 0.62, hw: 5.5, hh: 3.3 },
+      ? { target: focusPoint, az: -camYaw.v - Math.PI / 2, el: 0.2, hw: 1.7, hh: 1.15, clear: 1.5, sharp: 5 }
+      : camera === 'top' ? { target: v3(0, 0, -0.2), az: 0, el: 1.5, hw: 5.4, hh: 3.8, clear: 3.2, sharp: 12 } : { target: v3(0, 0, -0.95), az: 0.38, el: 0.43, hw: 5.5, hh: 3.3, clear: 2.6, sharp: 4 },
     leave() { goLive(); held = -1; },
     grab(ray) { held = hitCone(ray); return held >= 0; },
     drag(ray) {
@@ -305,7 +363,7 @@ export function arusWorld(): World {
         shown = st;
       } else shown = bag[Math.round(replay * (bag.length - 1))] ?? st;
       const s = shown;
-      car.g.position.set(s.x, 0, s.z);
+      car.g.position.set(s.x, 0, s.z); place.update(s.x, s.z);
       car.g.rotation.y = -s.yaw;
       car.g.rotation.x = lerp(car.g.rotation.x, clamp(s.steer * s.speed * 0.035, -0.05, 0.05), damp(8, dt));
       if (replay < 0) roll += s.speed * dt / 0.127;

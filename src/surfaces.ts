@@ -79,6 +79,16 @@ function normals(h: Field, tile: number, k: number) {
 const build = (tile: number, bump: number, h: Field, rough: Field, wear: Field, strength = 1, coatStrength = 0): Surface =>
   ({ normal: normals(h, tile, bump), rough: grey(rough, tile), wear: grey(wear, tile), strength, coatStrength });
 
+let sheeted: THREE.Texture | null = null;
+/** Four patterns in one picture, for the shaders that paint the ground: clouds, fine grain, scratches and the gaps between cells. */
+export function sheet() {
+  if (sheeted) return sheeted;
+  const cloud = fbm(4, 4, 7, 2), fine = fbm(80, 80, 3, 5), s = scratches(200, 3, 240), c = cells(34, 9), d = new Uint8Array(N * N * 4);
+  for (let i = 0; i < N * N; i++) { d[i * 4] = sat((cloud[i] - 0.5) * 1.7 + 0.5) * 255; d[i * 4 + 1] = sat((fine[i] - 0.5) * 1.6 + 0.5) * 255; d[i * 4 + 2] = s[i] * 255; d[i * 4 + 3] = sat(c.gap[i] * 1.6) * 255; }
+  sheeted = texture(d, 1); sheeted.anisotropy = 16;
+  return sheeted;
+}
+
 const RECIPES = {
   /** Sprayed lacquer: faint orange peel, hairline scratches, a little dust. */
   paint() {
@@ -141,17 +151,30 @@ const RECIPES = {
     const fibre = noise(40, 256, 3), f = fbm(8, 8, 6, 5), flute = field((x) => Math.sin(x / N * Math.PI * 2 * 24));
     return build(0.3, 1, field((_, __, i) => flute[i] * 0.25 + fibre[i] * 0.35), field(() => 1), field((_, __, i) => 0.78 + fibre[i] * 0.12 + f[i] * 0.12 + flute[i] * 0.02), 0.7);
   },
-  /** Tarmac: stones of many sizes set in bitumen. */
+  /** Tarmac: round stones of many sizes, worn flat, set in bitumen. */
   tarmac() {
-    const big = cells(38, 4), small = cells(88, 6), f = fbm(4, 4, 6, 8);
-    const stone = field((_, __, i) => Math.max(step(0.05, 0.28, big.gap[i]) * step(0.35, 0.55, big.id[i]), step(0.05, 0.3, small.gap[i]) * 0.65));
-    return build(0.9, 3.2, stone, field((_, __, i) => 0.72 + stone[i] * 0.22 + f[i] * 0.1), field((_, __, i) => 0.3 + stone[i] * (0.16 + 0.5 * (big.id[i] > 0.45 ? big.id[i] : small.id[i] * 0.7)) + f[i] * 0.24), 1);
+    const big = cells(46, 4), mid_ = cells(78, 21), small = cells(128, 6), f = fbm(5, 5, 6, 8), fine = noise(256, 256, 2);
+    const dome = (c: { f1: Field; id: Field }, i: number, few: number) => (c.id[i] < few ? 0 : step(0, 0.75, 1 - c.f1[i] / (0.26 + c.id[i] * 0.3)));
+    const layer = field((_, __, i) => { const a = dome(big, i, 0.42), b = dome(mid_, i, 0.3) * 0.82, c = dome(small, i, 0.15) * 0.6; return Math.max(a, b, c); });
+    const own = field((_, __, i) => (dome(big, i, 0.42) > 0.2 ? big.id[i] : dome(mid_, i, 0.3) > 0.2 ? mid_.id[i] * 0.9 : small.id[i] * 0.75));
+    return build(0.62, 2.1, field((_, __, i) => layer[i] + fine[i] * 0.2), field((_, __, i) => 0.76 + layer[i] * 0.16 + f[i] * 0.1), field((_, __, i) => 0.4 + layer[i] * (0.1 + 0.34 * own[i] * own[i]) + f[i] * 0.2 + fine[i] * 0.1), 1);
   },
-  /** Poured, polished floor: clouds, pinholes and scuffs. */
+  /** Painted plaster: the soft orange-peel a roller leaves. */
+  plaster() {
+    const roll = fbm(46, 46, 3, 4), soft = fbm(3, 3, 5, 6), s = scratches(26, 2, 60);
+    return build(0.9, 1.3, field((_, __, i) => roll[i] + soft[i] * 0.4 - s[i] * 0.2), field((_, __, i) => 0.84 + roll[i] * 0.16), field((_, __, i) => 0.9 + (soft[i] - 0.5) * 0.22 + (roll[i] - 0.5) * 0.08 - s[i] * 0.06), 0.55);
+  },
+  /** Planed wood: long grain with a few knots of colour. */
+  wood() {
+    const a = noise(48, 2, 3), b = noise(200, 4, 5), warp = fbm(3, 2, 4, 9), pore = noise(256, 20, 7);
+    const h = field((x, _, i) => { const r = Math.sin((x / N * 14 + warp[i] * 3.2) * Math.PI * 2) * 0.5 + 0.5; return r * 0.45 + a[i] * 0.3 + b[i] * 0.25; });
+    return build(0.6, 1.2, field((_, __, i) => h[i] * 0.6 + pore[i] * 0.4), field((_, __, i) => 0.7 + h[i] * 0.25), field((_, __, i) => 0.62 + h[i] * 0.36 - step(0.75, 0.95, pore[i]) * 0.16), 0.6);
+  },
+  /** Poured, polished floor: gentle waves, pinholes and scuffs. */
   floor() {
     const cloud = fbm(3, 3, 7, 2), c = cells(26, 9), s = scratches(150, 3, 220), fine = fbm(64, 64, 3, 5);
     const pin = field((_, __, i) => (c.id[i] > 0.8 ? 1 - step(0.03, 0.09, c.f1[i]) : 0));
-    return build(2.6, 2, field((_, __, i) => cloud[i] * 1.4 - pin[i] * 0.6 + fine[i] * 0.2), field((_, __, i) => 0.5 + (cloud[i] - 0.5) * 1.9 + s[i] * 0.4 + pin[i] * 0.4), field((_, __, i) => 0.5 + (cloud[i] - 0.5) * 0.85 + (fine[i] - 0.5) * 0.2 - pin[i] * 0.22 + s[i] * 0.09), 1);
+    return build(2.6, 2, field((_, __, i) => cloud[i] * 1.2 - pin[i] * 0.6 + fine[i] * 0.35 - s[i] * 0.12), field((_, __, i) => 0.62 + (cloud[i] - 0.5) * 0.9 + s[i] * 0.3 + pin[i] * 0.3), field((_, __, i) => 0.84 + (cloud[i] - 0.5) * 0.4 + (fine[i] - 0.5) * 0.2 - pin[i] * 0.22 + s[i] * 0.06), 1);
   },
 };
 export type SurfaceName = keyof typeof RECIPES;

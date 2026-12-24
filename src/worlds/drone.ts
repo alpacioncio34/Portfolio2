@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { $, $$, bake, box, canvasTexture, carbon, clamp, coat, cyl, damp, el, type Frame, grain, ground, lamp, lerp, mat, mesh, paint, pin, reduced, rod, studio, v3, type V3, type World } from '../kit';
+import { AIRFIELD, airfield } from '../places/airfield';
 import { voice } from '../voice';
 
 const WHITE = '#f6f3ea', INK = '#14203f', ORANGE = '#ff8a1f', LED = '#ffe27a';
@@ -83,7 +84,7 @@ function buildDrone() {
     for (const a of [0, Math.PI]) { const g2 = c.createConicGradient(a, 0, 0); g2.addColorStop(0, 'rgba(255,255,255,.4)'); g2.addColorStop(0.16, 'rgba(255,255,255,0)'); g2.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g2; c.beginPath(); c.arc(0, 0, 244, 0, 7); c.fill(); }
     c.strokeStyle = 'rgba(255,150,50,.7)'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, 240, 0, 7); c.stroke();
   }).tex;
-  const blurMat = new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide });
+  const blurMat = new THREE.MeshBasicMaterial({ map: blurTex, transparent: true, opacity: 0.62, side: THREE.DoubleSide });   // it writes depth, or it would go out of focus with the sky behind it
   const blade = bladeGeometry(), bladeMat = mat('#141c33', { roughness: 0.35 });
 
   const rotors: THREE.Group[] = [];
@@ -236,7 +237,7 @@ const NODES = [
 const INTRO = 'Hi, I am the drone from Drone Manager, an app for flying ArduPilot drones from a phone. Pick a part below, send me an order, or fly me yourself.';
 
 export function droneWorld(): World {
-  const { scene } = studio('#1b4fd1', { shadow: 0.42, reach: 6.5, mirror: 0.42 });
+  const { scene, tone } = studio('#1b4fd1', AIRFIELD), place = airfield(scene, tone);
   const drone = buildDrone();
   scene.add(drone.g);
 
@@ -427,8 +428,8 @@ export function droneWorld(): World {
 
   return {
     id: 'drone', scene,
-    home: { target: v3(0, 2.7, 0), az: 0.42, el: 0.16, hw: 1.5, hh: 2.3 },
-    view: () => ({ target: v3(0, 1.75, 0.5), az: 0.12, el: 0.2, hw: 4.15, hh: 2.75 }),
+    home: { target: v3(0, 2.6, 0), az: 0.42, el: 0.09, hw: 1.5, hh: 2.3, clear: 3, sharp: 5 },
+    view: () => ({ target: v3(0, 1.75, 0.5), az: 0.12, el: 0.125, hw: 4.15, hh: 2.75, clear: 6, sharp: 6 }),
     enter() {
       active = true; selected = -1;
       tags.forEach(b => b.setAttribute('aria-pressed', 'false'));
@@ -446,6 +447,7 @@ export function droneWorld(): World {
       else if (i >= 0) pick(i);
     },
     update({ t, dt, focus, pointer, open }: Frame) {
+      place.update(t);
       // manual flight
       const now = performance.now();
       manual.set(0, 0, 0);

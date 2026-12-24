@@ -464,6 +464,8 @@ export function robotWorld(): World {
     overlay(renderer, H) {
       const r = pip.getBoundingClientRect();
       if (r.width < 2) return;
+      const spot = `${r.left.toFixed(1)}px ${r.top.toFixed(1)}px / ${r.width.toFixed(1)}px ${r.height.toFixed(1)}px`;
+      if (spot !== eyeSpot) document.body.style.setProperty('--eye', eyeSpot = spot);
       eye.aspect = r.width / r.height; eye.updateProjectionMatrix();
       renderer.setViewport(r.left, H - r.bottom, r.width, r.height);
       renderer.setScissor(r.left, H - r.bottom, r.width, r.height);
@@ -486,3 +488,4 @@ export function robotWorld(): World {
   };
 }
 const tmp = new THREE.Color();
+let eyeSpot = '';   // where the camera picture was last drawn, for the window in style.css

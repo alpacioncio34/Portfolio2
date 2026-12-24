@@ -4,7 +4,7 @@
   --ease: cubic-bezier(.16, 1, .3, 1);
   color-scheme: dark;
 }
-[data-open=arus] { --bg: #c7311a; --on: #a02310; }
+[data-open=arus] { --bg: #c7311a; --on: #a02310; --tint: rgb(255 255 255 / .1); }
 [data-open=robot] { --bg: #0b6a50; --on: #0b5943; }
 [data-open=ghostnet] { --bg: #f4a4b6; --fg: #3b0b25; --on: #fff6ee; --line: rgb(59 11 37 / .4); --tint: rgb(59 11 37 / .09); color-scheme: light; }
 
@@ -24,6 +24,7 @@ svg { width: 1.25em; height: 1.25em; fill: none; stroke: currentColor; stroke-wi
 
 #stage { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; opacity: 0; transition: opacity .5s; }
 .ready #stage { opacity: 1; }
+.ready[data-open=''] #stage { transition: none; }
 #stage.hot { cursor: pointer; }
 #stage.grabbing { cursor: grabbing; }
 
@@ -59,7 +60,7 @@ body:not([data-open='']) #top { opacity: 1; visibility: visible; }
 .panel { position: fixed; z-index: 3; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; animation: arrive .7s var(--ease) .12s backwards; }
 @keyframes arrive { from { opacity: 0; transform: translateY(1.6rem); } }
 .columns .panel { left: 0; top: 64px; bottom: 0; width: clamp(21rem, 31vw, 27.5rem); padding: .6rem clamp(1rem, 1vw, 1rem) 1.6rem clamp(1rem, 2.6vw, 2.4rem); }
-body:not(.columns) .panel { left: 0; right: 0; bottom: 0; height: 47%; padding: .3rem 1.1rem calc(1.4rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+body:not(.columns) .panel { left: 0; right: 0; bottom: 0; height: 47%; padding: .3rem 1.1rem calc(1.4rem + env(safe-area-inset-bottom)); }
 .panel > * + * { margin-top: .95rem; }
 .panel h2, dialog h2 { font: 800 clamp(1.9rem, 3vw, 2.9rem)/.98 var(--display); font-stretch: 100%; letter-spacing: -.02em; text-wrap: balance; }
 .panel h3 { font: 700 1.2rem/1.2 var(--display); margin-bottom: .45rem; }
@@ -135,7 +136,7 @@ dialog :focus-visible { outline-color: #14203f; }
 /* no WebGL: colour bands and text still work, 3D controls are gone */
 .flat #stage, .flat .panel :is(button, input, #pip, #seen, #why, #trace, .fly, .bag, .range, .fact) { display: none; }
 .flat #bands { position: fixed; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
-.flat .band { position: static; } .flat .band:nth-child(1) { background: #1b4fd1; } .flat .band:nth-child(2) { background: #c7311a; } .flat .band:nth-child(3) { background: #0b6a50; } .flat .band:nth-child(4) { background: #f4a4b6; }
+.flat .band { position: static; }
 .flat:not([data-open='']) #bands { display: none; }
 .flat .panel { inset: 64px 0 0; width: auto; height: auto; max-width: 44rem; padding: 1rem 1.2rem 2rem; }
 
@@ -143,8 +144,30 @@ dialog :focus-visible { outline-color: #14203f; }
 @media (max-width: 759px) { #intro { max-width: 100%; } h1 { font-size: clamp(2rem, 10vw, 3.2rem); } #intro p { font-size: 1rem; margin-top: .5rem; } .links { margin-top: .3rem; } .band { padding: .8rem 1.1rem; } .band span { font-size: .92rem; } .bubble { font-size: .9rem; } .tag { font-size: .8rem; padding: .4rem .5rem; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
 
-/* cones and road pass behind this label, so it keeps its own ground */
-.columns .band:nth-child(2) { background: linear-gradient(0deg, #c7311a 90px, rgb(199 49 26 / 0) 190px); }
-body:not(.columns) .band:nth-child(2) { background: linear-gradient(90deg, #c7311a 42%, rgb(199 49 26 / 0) 62%); }
+/* the sets reach behind the text, so every text keeps some of its own colour as ground */
+.band:nth-child(1) { --set: 27 79 209; --n: 0; } .band:nth-child(2) { --set: 199 49 26; --n: 1; } .band:nth-child(3) { --set: 11 106 80; --n: 2; } .band:nth-child(4) { --set: 244 164 182; --n: 3; }
+/* where the bands are until the script starts to move them */
+.columns .band { width: 25%; height: 100%; transform: translateX(calc(var(--n) * 100%)); }
+body:not(.columns, .flat) .band { width: 100%; height: 19.67%; transform: translateY(calc((var(--n) + 1.085) * 100%)); }
+body:not(.columns, .flat) .band:nth-child(1) { height: 41%; transform: none; }
+.columns .band { background: linear-gradient(0deg, rgb(var(--set)) 40px, rgb(var(--set) / .82) 110px, rgb(var(--set) / 0) 240px), linear-gradient(180deg, rgb(var(--set) / .8) 70px, rgb(var(--set) / .55) 125px, rgb(var(--set) / 0) 230px); }
+.columns .band:nth-child(1) { background: linear-gradient(0deg, rgb(var(--set)) 40px, rgb(var(--set) / .82) 110px, rgb(var(--set) / 0) 240px), linear-gradient(180deg, rgb(var(--set) / .9) 130px, rgb(var(--set) / .72) 220px, rgb(var(--set) / 0) 330px); }
+body:not(.columns) .band { background: linear-gradient(90deg, rgb(var(--set)) 36%, rgb(var(--set) / .88) 50%, rgb(var(--set) / 0) 72%); }
+body:not(.columns) .band:nth-child(1) { background: linear-gradient(180deg, rgb(var(--set)) 38%, rgb(var(--set) / 0) 62%), linear-gradient(90deg, rgb(var(--set)) 36%, rgb(var(--set) / .88) 50%, rgb(var(--set) / 0) 72%); }
+/* until a set is ready, its colour stands in for it */
+.band::before { content: ''; position: absolute; inset: 0; z-index: -1; background: rgb(var(--set)); transition: opacity .7s; }
+.ready .band::before { opacity: 0; }
+.flat #bands .band { background: rgb(var(--set)); }
+.flat .band::before { content: none; }
+/* the same behind the menu of an open project */
+body::before { content: ''; position: fixed; inset: 0 0 auto; height: 6.5rem; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .45s; background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 86%, transparent) 2.6rem, color-mix(in srgb, var(--bg) 0%, transparent)); }
+body::after { content: ''; position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .45s; }
+body:not([data-open=''])::before, body:not([data-open=''])::after { opacity: 1; }
+body.columns::after { right: auto; width: calc(clamp(21rem, 31vw, 27.5rem) + var(--fade, 9rem)); background: linear-gradient(90deg, var(--bg) calc(100% - 4rem - var(--fade, 9rem)), color-mix(in srgb, var(--bg) 72%, transparent) calc(100% - var(--fade, 9rem)), color-mix(in srgb, var(--bg) 0%, transparent)); }
+body[data-open=ghostnet] { --fade: 2.5rem; }   /* the picture starts right next to the text there */
+body:not(.columns)::after { background: linear-gradient(0deg, var(--bg) 47%, color-mix(in srgb, var(--bg) 0%, transparent) calc(47% + 3rem)); }
+/* what the robot sees is drawn on the canvas, so there is a window in this ground where its camera picture goes */
+body[data-open=robot]::after { mask: linear-gradient(#000 0 0) exclude, linear-gradient(#000 0 0) var(--eye, 0 0 / 0 0) no-repeat; }
+body.flat::before, body.flat::after { content: none; }
 body:not(.columns) #pip { max-width: 26rem; }
 @media (max-width: 400px) { .bubble { font-size: .82rem; padding: .5rem .75rem; } .tag { font-size: .7rem; padding: .35rem .4rem; } }
